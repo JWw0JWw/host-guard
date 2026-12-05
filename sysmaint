@@ -7,6 +7,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SYSMAINT_ROOT="$HOME/SystemMaintenance"
 
@@ -15,7 +16,7 @@ SYSMAINT_ROOT="$HOME/SystemMaintenance"
 # ------------------------------------------------------------
 
 if [[ ! -f "$SYSMAINT_ROOT/lib/common.sh" ]]; then
-    printf '[FAIL] Shared library not found.\n'
+    printf '[FAIL] Shared library not found.\n' >&2
     exit 1
 fi
 
@@ -51,10 +52,10 @@ Available commands:
     help          Display help
     version       Display toolkit version
     test          Alias for selftest (foundation, integrity, catalog)
-    selftest	  Run full toolkit self-test and integrity verification
+    selftest      Run full toolkit self-test and integrity verification
     health        Run system health check
-    boot		  Read-only boot, kernel, and crash analysis
-    network		  Read-only network gateway, DNS, and interface error audit
+    boot          Read-only boot, kernel, and crash analysis
+    network       Read-only network gateway, DNS, and interface error audit
     storage       Run storage audit
     duplicates    Find duplicate files (read-only; --clean to review)
     backup        Create, list, verify, and test-restore backups
@@ -65,9 +66,9 @@ Available commands:
     log           Display maintenance log
     overview      Run all read-only audits and generate a master report
     overview diff Compare latest overview report against the previous
-    trends		  Compare current system metrics against saved baseline
-    changes		  Compare installed packages, services, and cron against baseline
-    investigate	  Run targeted multi-stage diagnostics by topic or Finding ID
+    trends        Compare current system metrics against saved baseline
+    changes       Compare installed packages, services, and cron against baseline
+    investigate   Run targeted multi-stage diagnostics by topic or Finding ID
 
 Examples:
 
@@ -190,10 +191,18 @@ case "${1:-help}" in
         ;;
    
     trends)
+        if (( $# > 2 )); then
+            error "Unexpected trends arguments: ${*:3}"
+            exit 2
+        fi
         python3 "$SYSMAINT_ROOT/lib/baseline_engine.py" "${2:-preview}"
         ;;
         
     changes)
+        if (( $# > 2 )); then
+            error "Unexpected changes arguments: ${*:3}"
+            exit 2
+        fi
         python3 "$SYSMAINT_ROOT/lib/drift_engine.py" "${2:-preview}"
         ;;
     
@@ -241,7 +250,7 @@ case "${1:-help}" in
         error "Unknown command: $1"
         printf '\n'
         show_help
-        exit 1
+        exit 2
         ;;
 
 esac

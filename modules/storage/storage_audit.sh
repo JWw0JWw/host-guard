@@ -265,6 +265,12 @@ check_mount_integrity() {
 # ------------------------------------------------------------
 
 if [[ -z "${SYSMAINT_STORAGE_AUDIT_NO_AUTORUN:-}" ]]; then
+    if (( $# > 0 )); then
+        error "Unexpected storage arguments: $*"
+        info "Usage: sysmaint storage"
+        exit 2
+    fi
+
     banner
     check_filesystems
     check_mount_integrity

@@ -289,6 +289,12 @@ if [[ -n "${SYSMAINT_SECURITY_NO_AUTORUN:-}" ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
+if (( $# > 0 )); then
+    error "Unexpected security arguments: $*"
+    info "Usage: sysmaint security"
+    exit 2
+fi
+
 banner
 check_uid_zero
 check_firewall

@@ -456,6 +456,12 @@ check_crash_dumps() {
 # ------------------------------------------------------------
 
 if [[ -z "${SYSMAINT_BOOT_AUDIT_NO_AUTORUN:-}" ]]; then
+    if (( $# > 0 )); then
+        error "Unexpected boot arguments: $*"
+        info "Usage: sysmaint boot"
+        exit 2
+    fi
+
     banner
     check_boot_timing
     check_kernel_health

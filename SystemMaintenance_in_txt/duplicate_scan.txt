@@ -116,6 +116,15 @@ def deletion_plan(paths):
 # File discovery
 # ------------------------------------------------------------
 
+def is_excluded_relative(path, root):
+    """Return True when path is one of the excluded relative locations."""
+
+    try:
+        return path.relative_to(root) in EXCLUDED_RELATIVE_PATHS
+    except ValueError:
+        return False
+
+
 def discover_files(root, minimum_size):
     """Find eligible regular files without following symlinks."""
 
@@ -135,14 +144,18 @@ def discover_files(root, minimum_size):
     ):
         current_path = Path(current_root)
 
-        # Prevent scanning excluded directories.
-        directories[:] = [
-            name for name in directories
-            if name not in EXCLUDED_DIR_NAMES
-            and not (current_path / name).is_symlink()
-            and (current_path / name).relative_to(root)
-            not in EXCLUDED_RELATIVE_PATHS
-        ]
+        # Prevent scanning excluded directories. A path outside the scan
+        # root (bind mounts, resolved-root mismatches) is treated as
+        # excluded instead of aborting the walk.
+        kept_directories = []
+        for name in directories:
+            candidate = current_path / name
+            if name in EXCLUDED_DIR_NAMES or candidate.is_symlink():
+                continue
+            if is_excluded_relative(candidate, root):
+                continue
+            kept_directories.append(name)
+        directories[:] = kept_directories
 
         for filename in filenames:
             filepath = current_path / filename

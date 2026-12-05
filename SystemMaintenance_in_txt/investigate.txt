@@ -8,6 +8,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
@@ -17,6 +18,13 @@ source "$SYSMAINT_ROOT/lib/common.sh"
 SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
 if [[ -f "$SYSMAINT_CONFIG" ]]; then
     source "$SYSMAINT_CONFIG"
+fi
+
+# Reject unexpected arguments before running any diagnostics.
+if (( $# > 2 )); then
+    error "Unexpected investigate arguments: ${*:3}"
+    info "Usage: sysmaint investigate <topic | SYSMAINT_FINDING_ID> [KEY=VALUE | unit]"
+    exit 2
 fi
 
 show_help() {
@@ -147,7 +155,11 @@ investigate_boot() {
     fi
 
     section "Stage 2: Top 10 Slowest Startup Units"
-    systemd-analyze blame 2>/dev/null | head -n 10 || true
+    if command_exists systemd-analyze; then
+        systemd-analyze blame 2>/dev/null | head -n 10 || true
+    else
+        info "systemd-analyze is unavailable."
+    fi
 
     section "Stage 3: Kernel Faults & /var/crash Contents"
     journalctl -k -b -p err --no-pager -n 20 2>/dev/null || true
@@ -156,9 +168,13 @@ investigate_boot() {
 
 investigate_network() {
     section "Stage 1: Interfaces & Routing Table"
-    ip -brief addr 2>/dev/null || true
-    printf '\n'
-    ip route show 2>/dev/null || true
+    if command_exists ip; then
+        ip -brief addr 2>/dev/null || true
+        printf '\n'
+        ip route show 2>/dev/null || true
+    else
+        info "ip (iproute2) is unavailable."
+    fi
 
     section "Stage 2: DNS Resolver Status"
     if command_exists resolvectl; then
@@ -168,7 +184,11 @@ investigate_network() {
     fi
 
     section "Stage 3: Listening Sockets"
-    ss -tulnp 2>/dev/null | head -n 25 || ss -tuln 2>/dev/null
+    if command_exists ss; then
+        ss -tulnp 2>/dev/null | head -n 25 || ss -tuln 2>/dev/null
+    else
+        info "ss (iproute2) is unavailable."
+    fi
 }
 
 investigate_resources() {
@@ -204,7 +224,11 @@ investigate_security() {
     printf '\n'
 
     section "Stage 3: External-Facing Listening Sockets"
-    ss -tuln 2>/dev/null | grep -Ev '127\.0\.0\.|\[::1\]' || true
+    if command_exists ss; then
+        ss -tuln 2>/dev/null | grep -Ev '127\.0\.0\.|\[::1\]' || true
+    else
+        info "ss (iproute2) is unavailable."
+    fi
 }
 
 # ------------------------------------------------------------
@@ -255,6 +279,6 @@ case "$target" in
     *)
         error "Unknown investigation target: $target"
         show_help
-        exit 1
+        exit 2
         ;;
 esac

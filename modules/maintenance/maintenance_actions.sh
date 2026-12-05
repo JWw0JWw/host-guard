@@ -11,6 +11,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
@@ -99,7 +100,7 @@ capture_metric() {
     local command="$1"
     local value
 
-    value=$(bash -c "$command" 2>/dev/null | head -n 1 | awk '{print $1}')
+    value=$(bash -c "$command" 2>/dev/null | head -n 1 | awk '{print $1}' || true)
 
     if [[ "$value" =~ ^[0-9]+$ ]]; then
         printf '%s' "$value"
@@ -559,7 +560,7 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
         *)
             error "Unknown maintenance action: $action"
             show_action_help
-            exit 1
+            exit 2
             ;;
     esac
 fi

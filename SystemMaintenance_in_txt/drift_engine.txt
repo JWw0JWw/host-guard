@@ -30,9 +30,16 @@ SECURITY_CONFIG_FILES = (
 
 def run_cmd(cmd: List[str]) -> str:
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            shell=False,
+            check=False,
+        )
         return res.stdout.strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return ""
 
 
@@ -79,9 +86,12 @@ def collect_enabled_units() -> List[str]:
 
 def collect_cron_digest() -> Dict[str, str]:
     entries: Dict[str, str] = {}
-    user_cron = run_cmd(["crontab", "-l"])
-    if user_cron:
-        entries["user_crontab"] = hashlib.sha256(user_cron.encode("utf-8")).hexdigest()[:16]
+    if shutil.which("crontab"):
+        user_cron = run_cmd(["crontab", "-l"])
+        if user_cron:
+            entries["user_crontab"] = hashlib.sha256(
+                user_cron.encode("utf-8")
+            ).hexdigest()[:16]
 
     for cron_dir in ("/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/cron.weekly"):
         p = Path(cron_dir)
@@ -138,7 +148,7 @@ def analyze_drift(findings_path: Optional[Path] = None, update_baseline: bool = 
 
     try:
         previous = json.loads(BASELINE_FILE.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, ValueError):
         previous = {}
 
     out.append(f"[INFO] Baseline Timestamp : {previous.get('timestamp', 'unknown')}")
@@ -290,7 +300,7 @@ def analyze_security_state() -> str:
         previous = json.loads(
             SECURITY_BASELINE_FILE.read_text(encoding="utf-8")
         )
-    except Exception:
+    except (OSError, ValueError):
         previous = {}
 
     previous_groups = previous.get("groups", {})
@@ -334,6 +344,12 @@ def analyze_security_state() -> str:
 
 def main() -> int:
     cmd = sys.argv[1] if len(sys.argv) > 1 else "preview"
+    if cmd in ("help", "-h", "--help"):
+        print(
+            "Usage: drift_engine.py [preview | record FINDINGS_FILE | "
+            "security-drift | reset]"
+        )
+        return 0
     if cmd == "record":
         f_path = Path(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else None
         print(analyze_drift(f_path, update_baseline=True))

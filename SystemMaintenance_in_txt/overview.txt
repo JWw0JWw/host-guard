@@ -157,6 +157,12 @@ generate_overview() {
 # Entrypoint
 # ------------------------------------------------------------
 
+if (( $# > 1 )); then
+    error "Unexpected overview arguments: ${*:2}"
+    info "Usage: sysmaint overview [diff]"
+    exit 2
+fi
+
 case "${1:-run}" in
     run|"")
         generate_overview
@@ -164,9 +170,12 @@ case "${1:-run}" in
     diff)
         compare_reports
         ;;
+    help|-h|--help)
+        info "Usage: sysmaint overview [diff]"
+        ;;
     *)
         error "Unknown overview subcommand: $1"
         info "Usage: sysmaint overview [diff]"
-        exit 1
+        exit 2
         ;;
 esac

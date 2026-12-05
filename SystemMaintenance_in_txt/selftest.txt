@@ -415,7 +415,8 @@ test_module_wiring() {
     fi
 
     local module script
-    for module in diagnostics health boot network security packages maintenance overview selftest; do
+    for module in diagnostics health boot network security packages maintenance overview \
+        investigate maintenance_actions backup auto_backup sync_txt_mirror entrypoint selftest; do
         case "$module" in
             diagnostics) script="$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh" ;;
             health) script="$SYSMAINT_ROOT/modules/health/health_check.sh" ;;
@@ -424,6 +425,12 @@ test_module_wiring() {
             security) script="$SYSMAINT_ROOT/modules/security/security_audit.sh" ;;
             packages) script="$SYSMAINT_ROOT/modules/packages/package_audit.sh" ;;
             maintenance) script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh" ;;
+            investigate) script="$SYSMAINT_ROOT/modules/investigate/investigate.sh" ;;
+            maintenance_actions) script="$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" ;;
+            backup) script="$SYSMAINT_ROOT/modules/backup/backup.sh" ;;
+            auto_backup) script="$SYSMAINT_ROOT/modules/backup/auto_backup.sh" ;;
+            sync_txt_mirror) script="$SYSMAINT_ROOT/scripts/sync_txt_mirror.sh" ;;
+            entrypoint) script="$SYSMAINT_ROOT/sysmaint" ;;
             overview) script="$SYSMAINT_ROOT/modules/overview/overview.sh" ;;
             selftest) script="$SYSMAINT_ROOT/modules/selftest/selftest.sh" ;;
         esac
@@ -882,6 +889,89 @@ test_txt_mirror_sync() {
 }
 
 # ------------------------------------------------------------
+# 15. CLI argument validation & exit-code contract
+# ------------------------------------------------------------
+
+test_cli_argument_contract() {
+    section "15. CLI Argument Validation & Exit Codes"
+
+    local module script
+    local actions="$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh"
+    local overview="$SYSMAINT_ROOT/modules/overview/overview.sh"
+    local investigate="$SYSMAINT_ROOT/modules/investigate/investigate.sh"
+    local maintenance_audit="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh"
+
+    # Return the command's exit status so every expectation stays explicit.
+    probe() {
+        local status=0
+        "$@" >/dev/null 2>&1 || status=$?
+        printf '%s' "$status"
+    }
+
+    for module in health network packages security storage boot maintenance_audit; do
+        case "$module" in
+            health) script="$SYSMAINT_ROOT/modules/health/health_check.sh" ;;
+            network) script="$SYSMAINT_ROOT/modules/network/network_audit.sh" ;;
+            packages) script="$SYSMAINT_ROOT/modules/packages/package_audit.sh" ;;
+            security) script="$SYSMAINT_ROOT/modules/security/security_audit.sh" ;;
+            storage) script="$SYSMAINT_ROOT/modules/storage/storage_audit.sh" ;;
+            boot) script="$SYSMAINT_ROOT/modules/boot/boot_audit.sh" ;;
+            maintenance_audit) script="$maintenance_audit" ;;
+        esac
+
+        if [[ "$(probe bash "$script" --unexpected)" == "2" ]]; then
+            record_pass "$(basename "$script") rejects unexpected arguments with exit 2"
+        else
+            record_fail "$(basename "$script") did not reject unexpected arguments"
+        fi
+    done
+
+    if [[ "$(probe bash "$actions" no-such-action)" == "2" ]]; then
+        record_pass "maintenance_actions rejects unknown actions with exit 2"
+    else
+        record_fail "maintenance_actions did not reject unknown actions"
+    fi
+
+    if [[ "$(probe bash "$overview" --unexpected)" == "2" ]]; then
+        record_pass "overview rejects unknown subcommands with exit 2"
+    else
+        record_fail "overview did not reject unknown subcommands"
+    fi
+
+    if [[ "$(probe bash "$overview" --help)" == "0" ]]; then
+        record_pass "overview --help exits 0"
+    else
+        record_fail "overview --help did not exit 0"
+    fi
+
+    if [[ "$(probe bash "$investigate" no-such-topic)" == "2" ]]; then
+        record_pass "investigate rejects unknown topics with exit 2"
+    else
+        record_fail "investigate did not reject unknown topics"
+    fi
+
+    if [[ "$(probe bash "$investigate" SYSMAINT_NOT_A_REGISTERED_ID)" == "1" ]]; then
+        record_pass "investigate keeps exit 1 for unknown Finding IDs"
+    else
+        record_fail "investigate unknown Finding ID did not exit 1"
+    fi
+
+    if [[ "$(probe bash "$SYSMAINT_ROOT/sysmaint" no-such-command)" == "2" ]]; then
+        record_pass "sysmaint rejects unknown commands with exit 2"
+    else
+        record_fail "sysmaint did not reject unknown commands"
+    fi
+
+    local help_output
+    help_output=$(bash "$maintenance_audit" help 2>&1)
+    if [[ "$help_output" == *"SYSMAINT MAINTENANCE AUDIT"* ]]; then
+        record_pass "maintenance audit help prints usage without auditing"
+    else
+        record_fail "maintenance audit help did not print its usage"
+    fi
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
 
@@ -900,6 +990,7 @@ test_phase8_duplicate_tiers
 test_security_world_writable
 test_noise_filters
 test_txt_mirror_sync
+test_cli_argument_contract
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

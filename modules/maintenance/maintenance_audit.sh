@@ -25,6 +25,30 @@ JOURNAL_WARN_MB="${JOURNAL_WARN_MB:-500}"
 TMP_FILE_AGE_DAYS="${TMP_FILE_AGE_DAYS:-7}"
 REPORT_RETENTION_DAYS="${REPORT_RETENTION_DAYS:-30}"
 
+# Reject unexpected arguments before any findings file or report is created.
+# `help` stays valid because `sysmaint maintenance help` forwards it here.
+if (( $# > 0 )); then
+    case "$1" in
+        help|-h|--help)
+            cat <<'HELP'
+SYSMAINT MAINTENANCE AUDIT
+
+Usage:
+    sysmaint maintenance
+    sysmaint maintenance audit
+
+Read-only audit of reclaimable space and pending updates.
+HELP
+            exit 0
+            ;;
+        *)
+            error "Unexpected maintenance audit arguments: $*"
+            info "Usage: sysmaint maintenance [audit]"
+            exit 2
+            ;;
+    esac
+fi
+
 init_findings "maintenance"
 
 # ------------------------------------------------------------

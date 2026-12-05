@@ -28,6 +28,13 @@ MEM_WARN_PERCENT="${MEM_WARN_PERCENT:-85}"
 MEM_CRIT_PERCENT="${MEM_CRIT_PERCENT:-95}"
 SWAP_WARN_PERCENT="${SWAP_WARN_PERCENT:-50}"
 
+# Reject unexpected arguments before any findings file or report is created.
+if (( $# > 0 )); then
+    error "Unexpected health arguments: $*"
+    info "Usage: sysmaint health"
+    exit 2
+fi
+
 init_findings "health"
 
 # ------------------------------------------------------------

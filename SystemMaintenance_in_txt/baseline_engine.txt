@@ -23,9 +23,16 @@ MAX_HISTORY = 50
 
 def run_cmd(cmd: List[str]) -> str:
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            shell=False,
+            check=False,
+        )
         return res.stdout.strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return ""
 
 
@@ -101,7 +108,7 @@ def load_history(path: Path = SNAPSHOT_FILE) -> List[Dict[str, Any]]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return data if isinstance(data, list) else []
-    except Exception:
+    except (OSError, ValueError):
         return []
 
 
@@ -194,6 +201,9 @@ def analyze_and_record(findings_path: Optional[Path] = None, persist: bool = Tru
 
 def main() -> int:
     cmd = sys.argv[1] if len(sys.argv) > 1 else "preview"
+    if cmd in ("help", "-h", "--help"):
+        print("Usage: baseline_engine.py [record FINDINGS_FILE | preview]")
+        return 0
     if cmd == "record":
         f_path = Path(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else None
         print(analyze_and_record(f_path, persist=True))

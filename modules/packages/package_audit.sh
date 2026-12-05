@@ -20,6 +20,13 @@ if [[ -f "$SYSMAINT_CONFIG" ]]; then
     source "$SYSMAINT_CONFIG"
 fi
 
+# Reject unexpected arguments before any findings file or report is created.
+if (( $# > 0 )); then
+    error "Unexpected package arguments: $*"
+    info "Usage: sysmaint packages"
+    exit 2
+fi
+
 init_findings "packages"
 
 # ------------------------------------------------------------

@@ -7,6 +7,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
@@ -21,7 +22,7 @@ SYS_DEST="$MOUNT/SysMaintBackups"
 mkdir -p "$SYS_DEST"
 if ! find "$SYS_DEST" -maxdepth 1 -type f -name "sysmaint-project-*.tar.gz" -mtime -7 | grep -q .; then
     if "$SYSMAINT_ROOT/sysmaint" backup create "$SYS_DEST" project --yes; then
-        ls -1t "$SYS_DEST"/sysmaint-project-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r -I{} rm -f -- "{}" "{}.sha256"
+        ls -1t "$SYS_DEST"/sysmaint-project-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r -I{} rm -f -- "{}" "{}.sha256" || true
     fi
 fi
 
@@ -37,7 +38,7 @@ if [[ -d "$DEV_SRC" ]]; then
         if tar -czf "$TMP" -C "$HOME/Desktop" "Dev" && gzip -t "$TMP"; then
             mv -- "$TMP" "$ARCHIVE"
             (cd "$DEV_DEST" && sha256sum "$(basename "$ARCHIVE")" > "${ARCHIVE}.sha256")
-            ls -1t "$DEV_DEST"/dev-backup-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r -I{} rm -f -- "{}" "{}.sha256"
+            ls -1t "$DEV_DEST"/dev-backup-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r -I{} rm -f -- "{}" "{}.sha256" || true
         else
             rm -f -- "$TMP"
         fi

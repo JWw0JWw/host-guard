@@ -7,6 +7,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 ROOT="$HOME/SystemMaintenance"
 
@@ -426,6 +427,55 @@ if cmp -s "$ROOT/docs/SystemMaintenance_Tree.txt" \
 else
     fail "Committed tree copies differ"
 fi
+
+# CLI argument contract: unexpected arguments are usage errors (exit 2).
+for script in "$ROOT/modules/health/health_check.sh" \
+              "$ROOT/modules/network/network_audit.sh" \
+              "$ROOT/modules/packages/package_audit.sh" \
+              "$ROOT/modules/security/security_audit.sh" \
+              "$ROOT/modules/storage/storage_audit.sh" \
+              "$ROOT/modules/boot/boot_audit.sh" \
+              "$ROOT/modules/maintenance/maintenance_audit.sh"; do
+    if bash "$script" --unexpected >/dev/null 2>&1; then
+        fail "$(basename "$script") accepted an unexpected argument"
+    else
+        pass "$(basename "$script") rejects unexpected arguments"
+    fi
+done
+
+if bash "$ROOT/modules/maintenance/maintenance_audit.sh" help >/dev/null 2>&1; then
+    pass "Maintenance audit help exits 0 without auditing"
+else
+    fail "Maintenance audit help failed"
+fi
+
+if bash "$ROOT/modules/overview/overview.sh" --help >/dev/null 2>&1; then
+    pass "Overview help exits 0"
+else
+    fail "Overview help failed"
+fi
+
+if bash "$ROOT/modules/investigate/investigate.sh" SYSMAINT_NOT_A_REGISTERED_ID >/dev/null 2>&1; then
+    fail "Investigate accepted an unknown Finding ID"
+else
+    pass "Investigate rejects unknown Finding IDs"
+fi
+
+# pipefail parity for the remaining scripts.
+for script in "$ROOT/modules/investigate/investigate.sh" \
+              "$ROOT/modules/overview/overview.sh" \
+              "$ROOT/modules/backup/backup.sh" \
+              "$ROOT/modules/maintenance/maintenance_actions.sh" \
+              "$ROOT/modules/backup/auto_backup.sh" \
+              "$ROOT/scripts/sync_txt_mirror.sh" \
+              "$ROOT/tests/test_structure.sh" \
+              "$ROOT/sysmaint"; do
+    if grep -q '^set -o pipefail$' "$script"; then
+        pass "$(basename "$script") enables pipefail"
+    else
+        fail "$(basename "$script") does not enable pipefail"
+    fi
+done
 
 # Final results.
 printf '\n%s\n' "============================================================"
