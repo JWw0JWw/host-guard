@@ -1,0 +1,288 @@
+#!/usr/bin/env bash
+
+# ============================================================
+# SYSMAINT - Linux System Maintenance Toolkit
+# Main command interface
+# Version: 0.5.0
+# ============================================================
+
+set -o nounset
+
+SYSMAINT_ROOT="$HOME/SystemMaintenance"
+
+# ------------------------------------------------------------
+# Load shared library
+# ------------------------------------------------------------
+
+if [[ ! -f "$SYSMAINT_ROOT/lib/common.sh" ]]; then
+    printf '[FAIL] Shared library not found.\n'
+    exit 1
+fi
+
+source "$SYSMAINT_ROOT/lib/common.sh"
+
+# ------------------------------------------------------------
+# Load configuration
+# ------------------------------------------------------------
+
+SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
+
+if [[ -f "$SYSMAINT_CONFIG" ]]; then
+    source "$SYSMAINT_CONFIG"
+else
+    warning "Configuration file missing."
+fi
+
+SYSMAINT_VERSION="0.5.0"
+
+# ------------------------------------------------------------
+# Help
+# ------------------------------------------------------------
+
+show_help() {
+    banner
+
+    cat <<'HELP'
+Usage:
+    sysmaint [command]
+
+Available commands:
+
+    help          Display help
+    version       Display toolkit version
+    test          Test toolkit foundation and diagnostic catalog
+    selftest	  Run full toolkit self-test and integrity verification
+    health        Run system health check
+    boot		  Read-only boot, kernel, and crash analysis
+    network		  Read-only network gateway, DNS, and interface error audit
+    storage       Run storage audit
+    duplicates    Find duplicate files (read-only)
+    backup        Create, list, and verify backups
+    security      Read-only security baseline audit
+    packages      Read-only package inventory and database audit
+    diagnostics   Read-only system hardware and environment inventory
+    maintenance   Run maintenance audit or action (clean-cache, autoremove, etc.)
+    log           Display maintenance log
+    overview      Run all read-only audits and generate a master report
+    overview diff Compare latest overview report against the previous
+    trends		  Compare current system metrics against saved baseline
+    changes		  Compare installed packages, services, and cron against baseline
+    investigate	  Run targeted multi-stage diagnostics by topic or Finding ID
+
+Examples:
+
+    sysmaint help
+    sysmaint version
+    sysmaint test
+    sysmaint health
+    sysmaint boot
+    sysmaint network
+    sysmaint storage
+    sysmaint duplicates
+    sysmaint backup inspect
+    sysmaint backup create DESTINATION project
+    sysmaint security
+    sysmaint packages
+    sysmaint diagnostics
+    sysmaint maintenance
+    sysmaint maintenance clean-cache
+    sysmaint log
+    sysmaint overview
+    sysmaint overview diff
+    sysmaint trends
+    sysmaint compare
+    sysmaint investigate
+
+Project location:
+    ~/SystemMaintenance
+
+HELP
+}
+
+# ------------------------------------------------------------
+# Version
+# ------------------------------------------------------------
+
+show_version() {
+    printf 'Sysmaint version %s\n' "$SYSMAINT_VERSION"
+}
+
+# ------------------------------------------------------------
+# Foundation test
+# ------------------------------------------------------------
+
+foundation_test() {
+    banner
+    section "Foundation Test"
+
+    info "Toolkit root: $SYSMAINT_ROOT"
+    info "Log file: $SYSMAINT_LOG_FILE"
+
+    [[ -d "$SYSMAINT_ROOT" ]] \
+        && success "Project directory exists" \
+        || error "Project directory missing"
+
+    [[ -f "$SYSMAINT_CONFIG" ]] \
+        && success "Configuration file exists" \
+        || warning "Configuration file missing"
+
+    command_exists bash \
+        && success "Bash is available" \
+        || error "Bash is unavailable"
+
+    command_exists python3 \
+        && success "Python 3 is available" \
+        || error "Python 3 is unavailable"
+    command_exists apt \
+        && success "APT package manager detected" \
+        || warning "APT package manager not detected"
+
+    command_exists systemctl \
+        && success "systemctl detected" \
+        || warning "systemctl not detected"
+
+    [[ -w "$SYSMAINT_LOG_FILE" ]] \
+        && success "Log file is writable" \
+        || error "Log file is not writable"
+
+    if [[ -f "$SYSMAINT_FINDINGS_ENGINE" ]] && command_exists python3; then
+        if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$SYSMAINT_CATALOG_FILE" >/dev/null 2>&1; then
+            success "Diagnostic catalog and findings engine validated"
+        else
+            error "Diagnostic catalog validation failed"
+        fi
+    else
+        error "Findings engine missing: $SYSMAINT_FINDINGS_ENGINE"
+    fi
+
+    section "Foundation Test Complete"
+}
+
+# ------------------------------------------------------------
+# Health module
+# ------------------------------------------------------------
+
+run_health_module() {
+    local module="$SYSMAINT_ROOT/modules/health/health_check.sh"
+
+    if [[ -f "$module" ]]; then
+        bash "$module" "$@"
+    else
+        error "Health module not found: $module"
+        return 1
+    fi
+}
+
+# ------------------------------------------------------------
+# Display log
+# ------------------------------------------------------------
+
+show_log() {
+    if [[ -f "$SYSMAINT_LOG_FILE" ]]; then
+        cat "$SYSMAINT_LOG_FILE"
+    else
+        warning "No log file exists yet."
+    fi
+}
+
+# ------------------------------------------------------------
+# Command dispatcher
+# ------------------------------------------------------------
+
+case "${1:-help}" in
+
+    help|-h|--help)
+        show_help
+        ;;
+
+    version|-v|--version)
+        show_version
+        ;;
+
+    test)
+        foundation_test
+        ;;
+	selftest)
+		bash "$SYSMAINT_ROOT/modules/selftest/selftest.sh" "{@:2}"
+		;;
+		
+    health)
+        run_health_module "${@:2}"
+        ;;
+
+	boot)
+        bash "$SYSMAINT_ROOT/modules/boot/boot_audit.sh" "${@:2}"
+        ;;
+
+	network)
+        bash "$SYSMAINT_ROOT/modules/network/network_audit.sh" "${@:2}"
+        ;;
+
+    storage)
+        bash "$SYSMAINT_ROOT/modules/storage/storage_audit.sh" "${@:2}"
+        ;;
+
+    duplicates)
+        python3 "$SYSMAINT_ROOT/modules/storage/duplicate_scan.py" "${@:2}"
+        ;;
+
+    overview)
+        bash "$SYSMAINT_ROOT/modules/overview/overview.sh" "${@:2}"
+        ;;
+   
+    trends)
+        python3 "$SYSMAINT_ROOT/lib/baseline_engine.py" "${2:-preview}"
+        ;;
+        
+    changes)
+        python3 "$SYSMAINT_ROOT/lib/drift_engine.py" "${2:-preview}"
+        ;;
+    
+    investigate)
+        bash "$SYSMAINT_ROOT/modules/investigate/investigate.sh" "${@:2}"
+        ;;
+
+    backup)
+        bash "$SYSMAINT_ROOT/modules/backup/backup.sh" "${@:2}"
+        ;;
+
+    security)
+        bash "$SYSMAINT_ROOT/modules/security/security_audit.sh" "${@:2}"
+        ;;
+
+    packages)
+        bash "$SYSMAINT_ROOT/modules/packages/package_audit.sh" "${@:2}"
+        ;;
+
+    diagnostics)
+        bash "$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh" "${@:2}"
+        ;;
+
+    maintenance)
+        case "${2:-audit}" in
+            audit)
+                bash "$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh" "${@:3}"
+                ;;
+            help|-h|--help)
+                bash "$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh" "$2"
+                printf '\n'
+                bash "$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" help
+                ;;
+            *)
+                bash "$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" "${@:2}"
+                ;;
+        esac
+        ;;
+
+    log)
+        show_log
+        ;;
+
+    *)
+        error "Unknown command: $1"
+        printf '\n'
+        show_help
+        exit 1
+        ;;
+
+esac

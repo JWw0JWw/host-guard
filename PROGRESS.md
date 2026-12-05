@@ -1,0 +1,72 @@
+# PROGRESS.md — SystemMaintenance (`sysmaint`) Development Status & Roadmap
+
+**Current Version:** `0.5.0`  
+**Last Updated:** 2026-12-04  
+**Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, and Self-Test are operational and passing all checks.
+
+---
+
+## 1. Completed Milestones (v0.1.0 – v0.5.0)
+
+- **Core CLI & Shared Library (`sysmaint`, `lib/common.sh`, `config/settings.conf`):**
+  - Unified logging (`logs/sysmaint.log`), standardized output prefixes (`[INFO]`, `[NOTICE]`, `[PASS]`, `[WARN]`, `[CRITICAL]`, `[FAIL]`), and directory initialization (`sysmaint_init`).
+- **Unified Findings & Diagnostic Engine (`lib/findings_engine.py`, `config/diagnostic_catalog.json`):**
+  - Severity ranking (`CRITICAL` > `WARN` > `NOTICE` > `INFO` > `PASS`) + automatic `[ACTIONABLE]` detection.
+  - Dynamic end-of-report `DIAGNOSTIC ACTIONS` generation from active `WARN`/`CRITICAL` findings with `{PLACEHOLDER}` context substitution (e.g., `{UNIT}`).
+  - Catalog schema validator (`findings_engine.py validate-catalog`).
+- **Audit Modules Integrated with Unified Findings:**
+  - `health` (`modules/health/health_check.sh`): Root disk %, root inodes %, RAM/swap pressure, 5-min CPU load vs. core count, defunct zombie processes (`Z`), failed system **and** user systemd units, `/var/run/reboot-required`, and boot journal error count.
+  - `boot` (`modules/boot/boot_audit.sh`): `systemd-analyze` boot timing + top 5 slowest units, kernel ring buffer fault signatures (`oom-kill`, `segfault`, `Call Trace`, `BUG:`, `MCE`, `I/O error`, `EXT4-fs error`), and `/var/crash` artifact detection.
+  - `network` (`modules/network/network_audit.sh`): Interface summary, default route check, `/etc/resolv.conf` + `getent hosts` DNS check, and `/sys/class/net/*/statistics/{rx,tx}_errors` inspection.
+  - `storage` (`modules/storage/storage_audit.sh` & `duplicate_scan.py`): Filesystem overview, read-only block mount detection, `/etc/fstab` vs. active mount verification, large home files, stale Downloads, and SHA-256 duplicate scan summary.
+  - `security` (`modules/security/security_audit.sh`): UID 0 audit, UFW status, AppArmor kernel status, `/tmp` & `/var/tmp` `1777 root:root` permissions, and listening socket listing.
+  - `packages` (`modules/packages/package_audit.sh`): `dpkg --audit`, non-standard `dpkg-query` package states, held packages (`apt-mark showhold`), and DEB/Snap/Flatpak counts.
+  - `maintenance` (`maintenance_audit.sh` & `maintenance_actions.sh`): Audits and interactive cleanup for APT cache, `autoremove`, pending upgrades, journal disk usage, stale `/tmp` files, and expired SysMaint reports.
+- **Historical Baseline & Drift Engines:**
+  - `trends` (`lib/baseline_engine.py`): Saves rolling 50-snapshot history in `snapshots/baseline_history.json` and alerts on disk usage jumps (`>= +5%`), journal growth (`>= +100 MB`), and newly failed units.
+  - `changes` (`lib/drift_engine.py`): Tracks DEB versions, Snap revisions, enabled system/user systemd units, and cron digests in `snapshots/software_baseline.json`.
+- **Targeted Investigation & Backup Automation:**
+  - `investigate` (`modules/investigate/investigate.sh`): Multi-stage read-only diagnostics by domain topic (`storage`, `services`, `boot`, `network`, `resources`, `security`) or directly by `SYSMAINT_*` Finding ID.
+  - `backup` (`backup.sh`, `auto_backup.sh`): Cross-filesystem `tar.gz` creation with `gzip -t`, `tar -tzf`, `.sha256` sidecars, `--yes` flag for systemd user timer/path automation (`sysmaint-backup.path`, `sysmaint-backup.timer`).
+- **Self-Test & Structural Suite (`selftest.sh`, `tests/test_structure.sh`):**
+  - Verifies required files, executable bits, `bash -n`, `py_compile`, JSON catalog validity, cross-module `SYSMAINT_*` ID coverage, and findings pipeline rendering.
+
+---
+
+## 2. Known Minor Bugs & Immediate Cleanup Queue (Start Here)
+
+Before adding major new modules, clean up these small rough edges discovered in v0.5.0:
+
+1. **Typo in `sysmaint` `selftest` argument forwarding (`sysmaint` line 161):**
+   - Current: `bash "$SYSMAINT_ROOT/modules/selftest/selftest.sh" "{@:2}"`
+   - Fix: Change `"{@:2}"` to `"${@:2}"`.
+2. **Help text command name mismatch (`sysmaint` line 89):**
+   - Current example lists `sysmaint compare`, whereas the registered command is `sysmaint changes`.
+   - Fix: Update help example to `sysmaint changes`.
+3. **Integrate `modules/diagnostics/diagnostics.sh` with Unified Findings:**
+   - Currently `diagnostics.sh` prints hardware/OS inventory without calling `init_findings` / `record_finding` / `finalize_findings`. Add lightweight `PASS`/`INFO` findings (e.g., `SYSMAINT_DIAG_INVENTORY_OK`, `SYSMAINT_FIRMWARE_UEFI` / `SYSMAINT_FIRMWARE_BIOS`) and register them in `config/diagnostic_catalog.json`.
+4. **Clean up unused directory `modules/changes/`:**
+   - `modules/changes/` is currently empty because drift logic resides in `lib/drift_engine.py`. Either remove the empty directory or add a thin wrapper if needed.
+
+---
+
+## 3. Prioritized Roadmap (Next Development Phases)
+
+### Phase 5 — Action Verification Loop (`Detect -> Resolve -> Verify`)
+- Upgrade `modules/maintenance/maintenance_actions.sh` so every cleanup action (`clean-cache`, `autoremove`, `journal-clean`, `temp-clean`, `clean-reports`) measures **before vs. after** values, logs space/items recovered, and re-runs the corresponding audit check to confirm the finding is resolved.
+- Add optional Level 1 automatic report retention cleanup (`clean_old_reports --auto`) during `sysmaint overview` (configurable via `AUTO_CLEAN_EXPIRED_REPORTS=true|false` in `config/settings.conf`).
+
+### Phase 6 — Boot, Kernel & Journal Error Categorization
+- Upgrade `modules/boot/boot_audit.sh` and `modules/health/health_check.sh` to group and classify recurring `journalctl -p 3 -b` errors into categories (**Storage**, **Memory/OOM**, **Hardware/MCE**, **Graphics/GPU**, **Networking**, **Services**, **ACPI/Firmware**) instead of reporting only a raw line count.
+- Add previous-boot error inspection (`journalctl -b -1 -p err`) when persistent journal logs are available.
+
+### Phase 7 — Network & Security Posture Expansion
+- **Network (`modules/network/network_audit.sh`):** Correlate listening sockets (`ss -tulnp`) with owning process names and classify exposure (`127.0.0.1` / `[::1]` localhost-only vs. `0.0.0.0` / `::` externally bound). Flag unexpected external listeners (`SYSMAINT_NET_EXPOSED_PORT`).
+- **Security (`modules/security/security_audit.sh`):** Add checks for available security updates (`apt-get -s upgrade` matching `-security`), `sudo` group membership drift, world-writable files in sensitive paths, and baseline checksum drift for critical system files (`/etc/fstab`, `/etc/ufw/ufw.conf`, `/etc/ssh/sshd_config`).
+
+### Phase 8 — Backup Restore Verification & Duplicate Tiered Classification
+- Add `sysmaint backup test-restore ARCHIVE` to `modules/backup/backup.sh` that safely extracts an archive into an isolated `/tmp` staging directory, verifies file readability and structure, and cleans up the temporary directory automatically.
+- Enhance `modules/storage/duplicate_scan.py` to classify duplicate groups (e.g., identical filenames in Downloads vs. cross-directory duplicates) and provide an interactive Level 2 review/cleanup mode.
+
+### Phase 9 — Hardware Health & Thermal Audits (LOW PRIORITY / DEFERRED)
+- **User Directive:** Keep hardware & thermal audits (`smartctl` drive attributes/wear, `lm-sensors` CPU/GPU temperatures, thermal throttling logs) at the **bottom** of the priority queue. The host already has an active live system monitor visible on desktop; prioritize software diagnostics, log intelligence, security drift, and remediation verification first.

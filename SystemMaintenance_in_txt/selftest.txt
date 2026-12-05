@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+
+# ============================================================
+# SYSMAINT - Toolkit Self-Test & Integrity Verification
+# File: modules/selftest/selftest.sh
+# Version: 0.5.0
+# Verifies syntax, catalog integrity, and findings engine logic
+# ============================================================
+
+set -o nounset
+
+SYSMAINT_ROOT="$HOME/SystemMaintenance"
+
+source "$SYSMAINT_ROOT/lib/common.sh"
+
+PASS_COUNT=0
+FAIL_COUNT=0
+
+record_pass() {
+    success "$1"
+    ((PASS_COUNT += 1))
+}
+
+record_fail() {
+    error "$1"
+    ((FAIL_COUNT += 1))
+}
+
+# ------------------------------------------------------------
+# 1. Core file and executable checks
+# ------------------------------------------------------------
+
+test_core_files() {
+    section "1. Core Files & Executables"
+
+    local -a required_files=(
+        "$SYSMAINT_ROOT/sysmaint"
+        "$SYSMAINT_ROOT/lib/common.sh"
+        "$SYSMAINT_ROOT/lib/findings_engine.py"
+        "$SYSMAINT_ROOT/config/settings.conf"
+        "$SYSMAINT_ROOT/config/diagnostic_catalog.json"
+    )
+
+    local f
+    for f in "${required_files[@]}"; do
+        if [[ -f "$f" ]]; then
+            record_pass "Found: ${f#$SYSMAINT_ROOT/}"
+        else
+            record_fail "Missing required file: ${f#$SYSMAINT_ROOT/}"
+        fi
+    done
+
+    if [[ -x "$SYSMAINT_ROOT/sysmaint" ]]; then
+        record_pass "sysmaint entrypoint is executable"
+    else
+        record_fail "sysmaint entrypoint is not executable"
+    fi
+}
+
+# ------------------------------------------------------------
+# 2. Shell and Python syntax checks
+# ------------------------------------------------------------
+
+test_code_syntax() {
+    section "2. Shell & Python Syntax Verification"
+
+    local sh_file
+    while IFS= read -r sh_file; do
+        if bash -n "$sh_file" 2>/dev/null; then
+            record_pass "Bash syntax OK: ${sh_file#$SYSMAINT_ROOT/}"
+        else
+            record_fail "Bash syntax ERROR: ${sh_file#$SYSMAINT_ROOT/}"
+        fi
+    done < <(find "$SYSMAINT_ROOT" -maxdepth 3 \( -name '*.sh' -o -name 'sysmaint' \) -type f | sort)
+
+    local py_file
+    while IFS= read -r py_file; do
+        if python3 -m py_compile "$py_file" 2>/dev/null; then
+            record_pass "Python syntax OK: ${py_file#$SYSMAINT_ROOT/}"
+        else
+            record_fail "Python syntax ERROR: ${py_file#$SYSMAINT_ROOT/}"
+        fi
+    done < <(find "$SYSMAINT_ROOT" -maxdepth 3 -name '*.py' -type f | sort)
+}
+
+# ------------------------------------------------------------
+# 3. Diagnostic catalog and cross-reference verification
+# ------------------------------------------------------------
+
+test_catalog_integrity() {
+    section "3. Diagnostic Catalog & ID Cross-Reference"
+
+    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$SYSMAINT_CATALOG_FILE" >/dev/null 2>&1; then
+        record_pass "Diagnostic catalog JSON schema is valid"
+    else
+        record_fail "Diagnostic catalog JSON validation failed"
+        return
+    fi
+
+    local missing_ids
+    missing_ids=$(python3 - "$SYSMAINT_ROOT" "$SYSMAINT_CATALOG_FILE" <<'PY'
+import json, re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+catalog = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")).get("findings", {})
+pattern = re.compile(r'"(SYSMAINT_[A-Z0-9_]+)"')
+missing = set()
+
+for path in root.rglob("*.sh"):
+    if "selftest" in path.parts:
+        continue
+    for match in pattern.findall(path.read_text(encoding="utf-8")):
+        if match != "SYSMAINT_UNCLASSIFIED" and match not in catalog:
+            missing.add(f"{match} ({path.relative_to(root)})")
+
+for item in sorted(missing):
+    print(item)
+PY
+)
+
+
+    if [[ -z "$missing_ids" ]]; then
+        record_pass "All module finding IDs are registered in diagnostic_catalog.json"
+    else
+        record_fail "Unregistered finding IDs found in modules:"
+        printf '%s\n' "$missing_ids"
+    fi
+}
+
+# ------------------------------------------------------------
+# 4. Synthetic findings engine end-to-end test
+# ------------------------------------------------------------
+
+test_findings_engine_pipeline() {
+    section "4. Findings Engine Pipeline & Placeholder Test"
+
+    local tmp_findings
+    tmp_findings=$(mktemp "/tmp/sysmaint_selftest.XXXXXX")
+
+    cat > "$tmp_findings" <<'EOF'
+2026-01-01 00:00:00	selftest	PASS	SYSMAINT_DISK_SPACE_OK	Synthetic pass check		
+2026-01-01 00:00:00	selftest	NOTICE	SYSMAINT_APT_CACHE_LARGE	Synthetic actionable notice		
+2026-01-01 00:00:00	selftest	WARN	SYSMAINT_SERVICE_FAILURE	Synthetic unit failure	unit=demo.service	UNIT=demo.service
+2026-01-01 00:00:00	selftest	CRITICAL	SYSMAINT_SECURITY_UID0_EXTRA	Synthetic critical finding	uid0=root,fake	
+EOF
+
+    local counts_out diag_out
+    counts_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
+    diag_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview diagnostics "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
+    rm -f -- "$tmp_findings"
+
+    if [[ "$counts_out" == "CRITICAL (Immediate Investigation Required)"$'\t'"1"$'\t'"0"$'\t'"1"$'\t'"1"$'\t'"1"$'\t'"1" ]]; then
+        record_pass "Severity ranking, counts, and [ACTIONABLE] detection verified"
+    else
+        record_fail "Unexpected findings engine counts output: $counts_out"
+    fi
+
+    if [[ "$diag_out" == *"systemctl status demo.service --no-pager -l"* ]]; then
+        record_pass "Context placeholder substitution ({UNIT} -> demo.service) verified"
+    else
+        record_fail "Context placeholder substitution failed in diagnostic output"
+    fi
+}
+
+# ------------------------------------------------------------
+# Main execution
+# ------------------------------------------------------------
+
+banner
+test_core_files
+test_code_syntax
+test_catalog_integrity
+test_findings_engine_pipeline
+
+section "Self-Test Summary"
+info "Checks Passed : $PASS_COUNT"
+info "Checks Failed : $FAIL_COUNT"
+
+if (( FAIL_COUNT > 0 )); then
+    error "Self-test completed with ${FAIL_COUNT} failure(s)."
+    exit 1
+fi
+
+success "All ${PASS_COUNT} self-test checks passed."

@@ -1,0 +1,492 @@
+============================================================
+  SYSMAINT - MASTER SYSTEM OVERVIEW REPORT
+============================================================
+Generated : 2026-11-27 03:11:26
+Hostname  : jacobPC
+Kernel    : 7.0.0-44-generic
+Uptime    : up 13 hours, 26 minutes
+Mode      : READ ONLY (No system changes performed)
+
+------------------------------------------------------------
+EXECUTIVE SUMMARY
+------------------------------------------------------------
+Overall Status : REVIEW (Warnings Detected)
+Total Findings : 16 Passed | 8 Warnings | 0 Failed
+
+Module                             | Status   | Breakdown
+-----------------------------------+----------+-------------------------
+1. System Health Check             | REVIEW   | Pass: 6  Warn: 3  Fail: 0 
+2. Storage Audit                   | REVIEW   | Pass: 4  Warn: 1  Fail: 0 
+3. Security Audit                  | REVIEW   | Pass: 4  Warn: 1  Fail: 0 
+4. Package Audit                   | HEALTHY  | Pass: 1  Warn: 0  Fail: 0 
+5. System Diagnostics              | HEALTHY  | Pass: 0  Warn: 0  Fail: 0 
+6. Maintenance Audit               | REVIEW   | Pass: 1  Warn: 3  Fail: 0 
+
+
+============================================================
+MODULE: 1. System Health Check
+============================================================
+
+============================================================
+  SYSMAINT - Linux System Maintenance Toolkit
+============================================================
+
+[INFO] Starting system health check
+[INFO] Date: 2026-11-27 03:11:22
+[INFO] Hostname: jacobPC
+[INFO] Kernel: 7.0.0-44-generic
+
+--- Filesystem Space --- 
+[INFO] Root filesystem usage: 15%
+[PASS] Root filesystem space is acceptable (15%)
+
+--- Inode Usage --- 
+[INFO] Root filesystem inode usage: 3%
+[PASS] Inode usage is acceptable (3%)
+
+--- Memory --- 
+               total        used        free      shared  buff/cache   available
+Mem:           7.6Gi       2.4Gi       1.4Gi       336Mi       4.5Gi       5.3Gi
+Swap:          4.0Gi       194Mi       3.8Gi
+[INFO] Estimated memory utilization: 30%
+[PASS] Memory check completed (30% estimated use)
+[INFO] Swap utilization: 4%
+[PASS] Swap check completed (4% used)
+
+--- Failed Services --- 
+[WARN] Failed systemd services detected:
+apport-autoreport.service loaded failed failed Process error reports when automatic reporting is enabled
+
+--- Reboot Status --- 
+[PASS] No reboot-required flag detected
+
+--- Package Integrity --- 
+[PASS] No incomplete package configurations detected
+[INFO] APT dependency check skipped (requires administrator privileges)
+
+--- Current Boot Critical Errors --- 
+[INFO] Critical/error priority log entries: 41
+[WARN] 41 priority-3 journal entries found
+[INFO] Review with: journalctl -p 3 -b
+
+--- Health Summary --- 
+
+Passed:   6
+Warnings: 2
+Failed:   0
+
+[WARN] Overall status: REVIEW
+
+============================================================
+MODULE: 2. Storage Audit
+============================================================
+
+============================================================
+  SYSMAINT - Linux System Maintenance Toolkit
+============================================================
+
+[INFO] Starting storage audit
+[INFO] Date: 2026-11-27 03:11:22
+[INFO] Hostname: jacobPC
+
+--- Mounted Filesystems --- 
+Filesystem     Type  Size  Used Avail Use% Mounted on
+/dev/sda2      ext4  292G   40G  237G  15% /
+/dev/sda1      vfat  1.1G  6.4M  1.1G   1% /boot/efi
+[PASS] Filesystem capacity report generated
+
+--- Home Directory Usage --- 
+[INFO] Total home directory usage:
+21G	/home/jw
+
+[INFO] Largest home directory locations:
+288K	/home/jw/.dotnet
+508K	/home/jw/.copilot
+556K	/home/jw/SystemMaintenance
+3.7M	/home/jw/Pictures
+16M	/home/jw/.icons
+86M	/home/jw/.local
+115M	/home/jw/Projects
+250M	/home/jw/snap
+462M	/home/jw/.mozilla
+718M	/home/jw/.config
+1.2G	/home/jw/.cache
+1.4G	/home/jw/Downloads
+2.0G	/home/jw/.vscode
+15G	/home/jw/Desktop
+21G	/home/jw
+[PASS] Home directory analysis completed
+
+--- Common Storage Locations --- 
+
+[INFO] /home/jw/.cache
+1.2G	/home/jw/.cache
+
+[INFO] /home/jw/.local/share/Trash
+16K	/home/jw/.local/share/Trash
+
+[INFO] /home/jw/Downloads
+1.4G	/home/jw/Downloads
+[PASS] Common storage locations examined
+
+--- Large File Detection --- 
+[INFO] Detection threshold: 1.0GiB
+
+SIZE         FILE
+------------ ------------------------------
+15GiB        /home/jw/Desktop/Xubuntu/xubuntu_installer_backup.img
+[WARN] Large files found; review before moving or deleting anything
+
+--- Older Downloads --- 
+[INFO] Files older than 180 days: 0
+[PASS] No downloads older than 180 days found
+
+--- Storage Audit Complete --- 
+[INFO] No files were modified or deleted.
+
+============================================================
+MODULE: 3. Security Audit
+============================================================
+
+============================================================
+  SYSMAINT - Linux System Maintenance Toolkit
+============================================================
+
+[INFO] Starting read-only security audit
+[INFO] Date: 2026-11-27 03:11:24
+[INFO] Hostname: jacobPC
+
+--- Privileged Accounts --- 
+[PASS] Only the expected root account has UID 0.
+
+--- Firewall Configuration --- 
+[WARN] UFW configuration setting: DISABLED
+[INFO] Live UFW status not checked: elevated privileges are required.
+
+--- AppArmor and Linux Security Modules --- 
+[PASS] AppArmor kernel support is enabled.
+[INFO] AppArmor profile list exists but cannot be read by this user; profile count skipped.
+[INFO] Active Linux Security Modules: lockdown,capability,landlock,yama,apparmor,bpf,ima,evm
+
+--- Listening Network Sockets --- 
+Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port
+udp   UNCONN 0      0            0.0.0.0:44312      0.0.0.0:*   
+udp   UNCONN 0      0         127.0.0.54:53         0.0.0.0:*   
+udp   UNCONN 0      0      127.0.0.53%lo:53         0.0.0.0:*   
+udp   UNCONN 0      0          127.0.0.1:323        0.0.0.0:*   
+udp   UNCONN 0      0            0.0.0.0:5353       0.0.0.0:*   
+udp   UNCONN 0      0              [::1]:323           [::]:*   
+udp   UNCONN 0      0               [::]:5353          [::]:*   
+tcp   LISTEN 0      4096       127.0.0.1:631        0.0.0.0:*   
+tcp   LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*   
+tcp   LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*   
+tcp   LISTEN 0      4096           [::1]:631           [::]:*   
+[INFO] A listening socket does not necessarily mean it is reachable from the network.
+
+--- SSH Service State --- 
+[INFO] ssh.service: inactive
+[INFO] ssh.socket: inactive
+[INFO] An inactive SSH service is not a failure when remote access is not required.
+
+--- Automatic Update Configuration --- 
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+[INFO] unattended-upgrades package state: installed
+
+--- Temporary Directory Permissions --- 
+/tmp permissions: 1777; owner: root
+[PASS] /tmp has expected root ownership and mode 1777.
+/var/tmp permissions: 1777; owner: root
+[PASS] /var/tmp has expected root ownership and mode 1777.
+
+--- Security Audit Complete --- 
+[INFO] Report saved to: (included in overview report)
+[INFO] No accounts, firewall rules, services, permissions, or update settings were changed.
+[INFO] This baseline audit does not replace vulnerability scanning or a full security assessment.
+
+============================================================
+MODULE: 4. Package Audit
+============================================================
+
+============================================================
+  SYSMAINT - Linux System Maintenance Toolkit
+============================================================
+
+[INFO] Starting read-only package audit
+[INFO] Date: 2026-11-27 03:11:24
+[INFO] Hostname: jacobPC
+
+--- Debian Package Database --- 
+[INFO] Installed Debian packages: 2064
+[INFO] Packages with residual configuration files: 8
+[PASS] dpkg reports no incomplete package installations.
+
+--- APT Package Selection --- 
+[INFO] Packages marked as manually installed: 95
+[INFO] Packages currently held: 0
+
+--- Snap Packages --- 
+Name                       Version                         Rev    Tracking         Publisher         Notes
+bare                       1.0                             5      latest/stable    canonical**       base
+core24                     20260824                        2124   latest/stable    canonical**       base
+firmware-updater           0+git.5645b80                   226    1/stable/…       canonical**       -
+gnome-46-2404              0+git.b31ceab-sdk0+git.ef6f7e9  177    latest/stable/…  canonical**       -
+gtk-common-themes          0.1-81-g442e511                 1535   latest/stable/…  canonical**       -
+icon-theme-breeze          1.3                             5      latest/stable    kde**             -
+icon-theme-papirus         20260801                        187    latest/stable    sameersharma2006  -
+kf6-core24                 6.11.2-6.31.0-6.7.5-26.08.2     69     latest/stable    kde**             -
+kruler                     26.04.3                         138    latest/stable    kde**             -
+lxqt-support-core24        2026-10-22                      19     latest/stable    kyuyrii           -
+mesa-2404                  25.2.8-snap288                  1839   latest/stable/…  canonical**       -
+snap-store                 0+git.319ac514                  1509   2/stable/…       canonical**       -
+snapd                      2.78                            28332  latest/stable    canonical**       snapd
+snapd-desktop-integration  0.9                             391    latest/stable/…  canonical**       -
+thunderbird                161.0-1                         1346   latest/stable/…  canonical**       -
+
+--- Flatpak Applications --- 
+[INFO] flatpak is not installed; section skipped.
+
+--- Package Audit Complete --- 
+[INFO] Report saved to: (included in overview report)
+[INFO] No packages were installed, removed, updated, or reconfigured.
+
+============================================================
+MODULE: 5. System Diagnostics
+============================================================
+
+============================================================
+  SYSMAINT - Linux System Maintenance Toolkit
+============================================================
+
+[INFO] Starting read-only system diagnostics
+[INFO] Date: 2026-11-27 03:11:25
+[INFO] Hostname: jacobPC
+
+--- Operating System and Kernel --- 
+Distribution: Ubuntu 26.04.1 LTS
+Hostname: jacobPC
+Kernel: 7.0.0-44-generic
+Architecture: x86_64
+Uptime: up 13 hours, 26 minutes
+
+--- CPU Information --- 
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           39 bits physical, 48 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  4
+On-line CPU(s) list:                     0-3
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Core(TM) i5-4200U CPU @ 1.60GHz
+CPU family:                              6
+Model:                                   69
+Thread(s) per core:                      2
+Core(s) per socket:                      2
+Socket(s):                               1
+Stepping:                                1
+CPU(s) scaling MHz:                      79%
+CPU max MHz:                             2600.0000
+CPU min MHz:                             800.0000
+BogoMIPS:                                4589.72
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm cpuid_fault epb pti ssbd ibrs ibpb stibp tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid xsaveopt dtherm ida arat pln pts vnmi md_clear flush_l1d
+Virtualization:                          VT-x
+L1d cache:                               64 KiB (2 instances)
+L1i cache:                               64 KiB (2 instances)
+L2 cache:                                512 KiB (2 instances)
+L3 cache:                                3 MiB (1 instance)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-3
+Vulnerability Gather data sampling:      Not affected
+Vulnerability Ghostwrite:                Not affected
+Vulnerability Indirect target selection: Not affected
+Vulnerability Itlb multihit:             KVM: Mitigation: Split huge pages
+Vulnerability L1tf:                      Mitigation; PTE Inversion; VMX conditional cache flushes, SMT vulnerable
+Vulnerability Mds:                       Mitigation; Clear CPU buffers; SMT vulnerable
+Vulnerability Meltdown:                  Mitigation; PTI
+Vulnerability Mmio stale data:           Not affected
+Vulnerability Old microcode:             Not affected
+Vulnerability Reg file data sampling:    Not affected
+Vulnerability Retbleed:                  Not affected
+Vulnerability Spec rstack overflow:      Not affected
+Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:                Mitigation; Retpolines; IBPB conditional; IBRS_FW; STIBP conditional; RSB filling; PBRSB-eIBRS Not affected; BHI Not affected
+Vulnerability Srbds:                     Mitigation; Microcode
+Vulnerability Tsa:                       Not affected
+Vulnerability Tsx async abort:           Not affected
+Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspace
+
+--- Memory Information --- 
+               total        used        free      shared  buff/cache   available
+Mem:           7.6Gi       2.4Gi       1.3Gi       336Mi       4.5Gi       5.3Gi
+Swap:          4.0Gi       194Mi       3.8Gi
+
+--- Swap Information --- 
+NAME      TYPE SIZE   USED PRIO
+/swap.img file   4G 194.1M   -1
+
+--- Storage Devices --- 
+NAME   TYPE   SIZE FSTYPE MOUNTPOINT MODEL
+sda    disk 298.1G                   ST320LT020-9YG142
+├─sda1 part     1G vfat   /boot/efi  
+└─sda2 part   297G ext4   /          
+sr0    rom   1024M                   TSSTcorp DVD+/-RW SU-208GB
+
+--- PCI Hardware and Drivers --- 
+00:00.0 Host bridge [0600]: Intel Corporation Haswell-ULT DRAM Controller [8086:0a04] (rev 09)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: hsw_uncore
+00:02.0 VGA compatible controller [0300]: Intel Corporation Haswell-ULT Integrated Graphics Controller [8086:0a16] (rev 09)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: i915
+	Kernel modules: i915
+00:03.0 Audio device [0403]: Intel Corporation Haswell-ULT HD Audio Controller [8086:0a0c] (rev 09)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: snd_hda_intel
+	Kernel modules: snd_hda_intel
+00:14.0 USB controller [0c03]: Intel Corporation 8 Series USB xHCI HC [8086:9c31] (rev 04)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: xhci_hcd
+	Kernel modules: xhci_pci
+00:16.0 Communication controller [0780]: Intel Corporation 8 Series HECI #0 [8086:9c3a] (rev 04)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: mei_me
+	Kernel modules: mei_me
+00:1b.0 Audio device [0403]: Intel Corporation 8 Series HD Audio Controller [8086:9c20] (rev 04)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: snd_hda_intel
+	Kernel modules: snd_hda_intel
+00:1c.0 PCI bridge [0604]: Intel Corporation 8 Series PCI Express Root Port 3 [8086:9c14] (rev e4)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: pcieport
+	Kernel modules: shpchp
+00:1c.3 PCI bridge [0604]: Intel Corporation 8 Series PCI Express Root Port 4 [8086:9c16] (rev e4)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: pcieport
+	Kernel modules: shpchp
+00:1d.0 USB controller [0c03]: Intel Corporation 8 Series USB EHCI #1 [8086:9c26] (rev 04)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: ehci-pci
+	Kernel modules: ehci_pci
+00:1f.0 ISA bridge [0601]: Intel Corporation 8 Series LPC Controller [8086:9c43] (rev 04)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: lpc_ich
+	Kernel modules: lpc_ich
+00:1f.2 SATA controller [0106]: Intel Corporation 8 Series SATA Controller 1 [AHCI mode] [8086:9c03] (rev 04)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: ahci
+	Kernel modules: ahci
+00:1f.3 SMBus [0c05]: Intel Corporation 8 Series SMBus Controller [8086:9c22] (rev 04)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: i801_smbus
+	Kernel modules: i2c_i801
+01:00.0 Ethernet controller [0200]: Realtek Semiconductor Co., Ltd. RTL810xE PCI Express Fast Ethernet controller [10ec:8136] (rev 07)
+	Subsystem: Dell Device [1028:05ec]
+	Kernel driver in use: r8169
+	Kernel modules: r8169
+02:00.0 Network controller [0280]: Intel Corporation Wireless 7260 [8086:08b1] (rev 73)
+	Subsystem: Intel Corporation Wireless-N 7260 [Wilkins Peak 2] [8086:4462]
+	Kernel driver in use: iwlwifi
+	Kernel modules: iwlwifi
+
+--- USB Hardware --- 
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 001 Device 002: ID 8087:8000 Intel Corp. Integrated Rate Matching Hub
+Bus 001 Device 003: ID 8087:07dc Intel Corp. Bluetooth wireless interface
+Bus 001 Device 005: ID 0c45:64ad Microdia Dell Laptop Integrated Webcam HD
+Bus 001 Device 006: ID 0bda:0129 Realtek Semiconductor Corp. RTS5129 Card Reader Controller
+Bus 002 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 003 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+
+--- Network Interface Link State --- 
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
+enp1s0           UP             34:17:eb:7f:e8:dc <BROADCAST,MULTICAST,UP,LOWER_UP> 
+wlp2s0           DOWN           48:51:b7:bd:60:96 <NO-CARRIER,BROADCAST,MULTICAST,UP> 
+
+--- System Firmware --- 
+[INFO] UEFI firmware interface detected.
+
+--- Diagnostics Complete --- 
+[INFO] Report saved to: (included in overview report)
+[INFO] Diagnostics are read-only. No system settings or files were modified.
+
+============================================================
+MODULE: 6. Maintenance Audit
+============================================================
+
+============================================================
+  SYSMAINT - Linux System Maintenance Toolkit
+============================================================
+
+[INFO] Starting maintenance audit
+[INFO] Date: 2026-11-27 03:11:25
+[INFO] Hostname: jacobPC
+[INFO] Mode: READ ONLY
+
+--- APT Package Cache --- 
+[INFO] Current package cache size:
+32K	/var/cache/apt/archives
+[WARN] Measurement is partial; some entries may be inaccessible (du status 1).
+[INFO] No package cache files were removed.
+
+--- Packages Eligible for Automatic Removal --- 
+[INFO] Packages APT proposes to remove: 0
+[PASS] APT reports no packages eligible for autoremove.
+[INFO] No packages were removed.
+
+--- Available Package Updates --- 
+[INFO] Packages with available updates: 27
+
+libreoffice-base-core/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-calc/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-common/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-core/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-draw/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-gnome/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-gtk3/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-impress/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-math/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-style-colibre/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-style-elementary/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-style-yaru/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-uiconfig-calc/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-uiconfig-common/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-uiconfig-draw/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-uiconfig-impress/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-uiconfig-math/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-uiconfig-writer/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 all [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libreoffice-writer/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libuno-cppu3t64/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libuno-cppuhelpergcc3-3t64/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libuno-purpenvhelpergcc3-3t64/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libuno-sal3t64/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+libuno-salhelpergcc3-3t64/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+python3-uno/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+uno-libs-private/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+ure/resolute-updates 4:26.2.7.3-0ubuntu0.26.04.1 amd64 [upgradable from: 4:26.2.6.3-0ubuntu0.26.04.2]
+[INFO] No packages were updated.
+
+--- System Journal Storage --- 
+Archived and active journals take up 80M in the file system.
+[INFO] No journal entries were deleted.
+
+--- Temporary Storage --- 
+
+[INFO] Directory: /tmp
+668K	/tmp
+[WARN] Measurement is partial; some entries may be inaccessible (du status 1).
+[INFO] Files older than seven days: 0
+
+[INFO] Directory: /var/tmp
+44K	/var/tmp
+[WARN] Measurement is partial; some entries may be inaccessible (du status 1).
+[INFO] Files older than seven days: 0
+[INFO] No temporary files were deleted.
+
+--- Maintenance Audit Complete --- 
+[INFO] Report saved to: (included in overview report)
+[INFO] No system files, packages, or journal entries were modified.
+
+============================================================
+END OF MASTER OVERVIEW REPORT
+============================================================

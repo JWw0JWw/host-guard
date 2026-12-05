@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+
+# ============================================================
+# SYSMAINT - Structural Test Suite
+# File: tests/test_structure.sh
+# Version: 0.5.0
+# ============================================================
+
+set -o nounset
+
+ROOT="$HOME/SystemMaintenance"
+
+PASS=0
+FAIL=0
+
+pass() {
+    printf '[PASS] %s\n' "$1"
+    ((PASS += 1))
+}
+
+fail() {
+    printf '[FAIL] %s\n' "$1"
+    ((FAIL += 1))
+}
+
+check_file() {
+    if [[ -f "$1" ]]; then
+        pass "File exists: ${1#"$ROOT"/}"
+    else
+        fail "Missing file: ${1#"$ROOT"/}"
+    fi
+}
+
+check_executable() {
+    if [[ -x "$1" ]]; then
+        pass "Executable: ${1#"$ROOT"/}"
+    else
+        fail "Not executable: ${1#"$ROOT"/}"
+    fi
+}
+
+check_syntax() {
+    if bash -n "$1" 2>/dev/null; then
+        pass "Bash syntax: ${1#"$ROOT"/}"
+    else
+        fail "Bash syntax error: ${1#"$ROOT"/}"
+    fi
+}
+
+check_py_syntax() {
+    if python3 -m py_compile "$1" 2>/dev/null; then
+        pass "Python syntax: ${1#"$ROOT"/}"
+    else
+        fail "Python syntax error: ${1#"$ROOT"/}"
+    fi
+}
+
+check_command() {
+    local command="$1"
+
+    if grep -qE "^[[:space:]]*${command}\\)" "$ROOT/sysmaint"; then
+        pass "Main command registered: $command"
+    else
+        fail "Main command missing: $command"
+    fi
+}
+
+check_action() {
+    local action="$1"
+
+    if grep -qE "^[[:space:]]*${action}\\)" \
+        "$ROOT/modules/maintenance/maintenance_actions.sh"
+    then
+        pass "Maintenance action registered: $action"
+    else
+        fail "Maintenance action missing: $action"
+    fi
+}
+
+printf '\nSYSMAINT STRUCTURAL TESTS v0.5.0\n'
+printf '%s\n' "============================================================"
+
+# Required files.
+check_file "$ROOT/sysmaint"
+check_file "$ROOT/lib/common.sh"
+check_file "$ROOT/lib/findings_engine.py"
+check_file "$ROOT/lib/baseline_engine.py"
+check_file "$ROOT/lib/drift_engine.py"
+check_file "$ROOT/config/settings.conf"
+check_file "$ROOT/config/diagnostic_catalog.json"
+check_file "$ROOT/modules/health/health_check.sh"
+check_file "$ROOT/modules/boot/boot_audit.sh"
+check_file "$ROOT/modules/network/network_audit.sh"
+check_file "$ROOT/modules/storage/storage_audit.sh"
+check_file "$ROOT/modules/storage/duplicate_scan.py"
+check_file "$ROOT/modules/diagnostics/diagnostics.sh"
+check_file "$ROOT/modules/packages/package_audit.sh"
+check_file "$ROOT/modules/security/security_audit.sh"
+check_file "$ROOT/modules/backup/backup.sh"
+check_file "$ROOT/modules/backup/auto_backup.sh"
+check_file "$ROOT/modules/maintenance/maintenance_audit.sh"
+check_file "$ROOT/modules/maintenance/maintenance_actions.sh"
+check_file "$ROOT/modules/investigate/investigate.sh"
+check_file "$ROOT/modules/overview/overview.sh"
+check_file "$ROOT/modules/selftest/selftest.sh"
+check_file "$ROOT/tests/test_structure.sh"
+
+# Executable permissions.
+check_executable "$ROOT/sysmaint"
+check_executable "$ROOT/tests/test_structure.sh"
+
+# Bash syntax across all scripts.
+while IFS= read -r sh_file; do
+    check_syntax "$sh_file"
+done < <(find "$ROOT" -maxdepth 3 \( -name '*.sh' -o -name 'sysmaint' \) -type f | sort)
+
+# Python syntax across all Python modules.
+while IFS= read -r py_file; do
+    check_py_syntax "$py_file"
+done < <(find "$ROOT" -maxdepth 3 -name '*.py' -type f | sort)
+
+# Main command registration.
+for command in test selftest health boot network storage duplicates backup security packages diagnostics maintenance overview trends investigate changes log; do
+    check_command "$command"
+done
+
+# Maintenance action registration.
+for action in clean-cache autoremove journal-clean temp-clean clean-reports update-index upgrade; do
+    check_action "$action"
+done
+
+# Diagnostic catalog validation.
+if python3 "$ROOT/lib/findings_engine.py" validate-catalog "$ROOT/config/diagnostic_catalog.json" >/dev/null 2>&1; then
+    pass "Diagnostic catalog validated"
+else
+    fail "Diagnostic catalog validation failed"
+fi
+
+# Verify non-destructive help and argument rejection guards.
+if bash "$ROOT/modules/maintenance/maintenance_actions.sh" clean-cache --help >/dev/null 2>&1; then
+    fail "Extra action arguments rejected safely"
+else
+    pass "Extra action arguments rejected safely"
+fi
+
+if bash "$ROOT/modules/diagnostics/diagnostics.sh" --help >/dev/null 2>&1; then
+    pass "Diagnostics help executes"
+else
+    fail "Diagnostics help execution"
+fi
+
+if bash "$ROOT/modules/investigate/investigate.sh" --help >/dev/null 2>&1; then
+    pass "Investigate help executes"
+else
+    fail "Investigate help execution"
+fi
+
+if bash "$ROOT/modules/backup/backup.sh" verify "$ROOT/nonexistent-backup.tar.gz" >/dev/null 2>&1; then
+    fail "Backup verification rejects missing archive"
+else
+    pass "Backup verification rejects missing archive"
+fi
+
+# Final results.
+printf '\n%s\n' "============================================================"
+printf 'PASSED: %d\n' "$PASS"
+printf 'FAILED: %d\n' "$FAIL"
+
+if (( FAIL == 0 )); then
+    printf '\nALL STRUCTURAL TESTS PASSED.\n'
+    exit 0
+else
+    printf '\nSTRUCTURAL TESTS FAILED.\n'
+    exit 1
+fi

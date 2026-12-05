@@ -1,0 +1,24 @@
+[
+  {
+    "timestamp": "2026-11-28 00:06:36",
+    "kernel": "7.0.0-44-generic",
+    "disk_pct": 14,
+    "inode_pct": 3,
+    "mem_pct": 44,
+    "swap_pct": 0,
+    "journal_mb": 96,
+    "deb_count": 2064,
+    "failed_units": []
+  },
+  {
+    "timestamp": "2026-11-28 02:06:44",
+    "kernel": "7.0.0-44-generic",
+    "disk_pct": 14,
+    "inode_pct": 3,
+    "mem_pct": 47,
+    "swap_pct": 0,
+    "journal_mb": 96,
+    "deb_count": 2064,
+    "failed_units": []
+  }
+]

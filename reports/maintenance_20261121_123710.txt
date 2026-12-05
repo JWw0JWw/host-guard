@@ -1,0 +1,64 @@
+
+============================================================
+  SYSMAINT - Linux System Maintenance Toolkit
+============================================================
+
+[INFO] Starting maintenance audit
+[INFO] Date: 2026-11-21 12:37:10
+[INFO] Hostname: jacobPC
+[INFO] Mode: READ ONLY
+
+--- APT Package Cache --- 
+[INFO] Current package cache size:
+56K	/var/cache/apt/archives
+[WARN] Measurement is partial; some entries may be inaccessible (du status 1).
+[INFO] No package cache files were removed.
+
+--- Packages Eligible for Automatic Removal --- 
+[INFO] Packages APT proposes to remove: 15
+
+Remv libostree-1-1 [2025.7-3build1]
+Remv libcomposefs1 [1.0.8-3]
+Remv libflashrom1 [1.6.0-2ubuntu1.1]
+Remv libftdi1-2 [1.6~rc1-1build1]
+Remv libjcat1 [0.2.5-1build1]
+Remv libmalcontent-0-0 [0.14.0-0ubuntu1.2]
+Remv libmalcontent-common [0.14.0-0ubuntu1.2]
+Remv linux-headers-7.0.0-42-generic [7.0.0-42.42]
+Remv linux-headers-7.0.0-42 [7.0.0-42.42]
+Remv linux-main-modules-zfs-7.0.0-42-generic [7.0.0-42.42] [linux-modules-7.0.0-42-generic:amd64 ]
+Remv linux-image-7.0.0-42-generic [7.0.0-42.42] [linux-modules-7.0.0-42-generic:amd64 linux-main-modules-v4l2loopback-7.0.0-42-generic:amd64 ]
+Remv linux-modules-7.0.0-42-generic [7.0.0-42.42] [linux-main-modules-v4l2loopback-7.0.0-42-generic:amd64 ]
+Remv linux-main-modules-v4l2loopback-7.0.0-42-generic [7.0.0-42.42]
+Remv linux-tools-7.0.0-42-generic [7.0.0-42.42]
+Remv linux-tools-7.0.0-42 [7.0.0-42.42]
+[WARN] Review these packages before considering removal.
+[INFO] No packages were removed.
+
+--- Available Package Updates --- 
+[INFO] Packages with available updates: 2
+
+python3-jwt/resolute-updates,resolute-security 2.10.1-4ubuntu1.4 all [upgradable from: 2.10.1-4ubuntu1.3]
+ubuntu-drivers-common/resolute-updates 1:0.10.9ubuntu0.2 amd64 [upgradable from: 1:0.10.9]
+[INFO] No packages were updated.
+
+--- System Journal Storage --- 
+Archived and active journals take up 72M in the file system.
+[INFO] No journal entries were deleted.
+
+--- Temporary Storage --- 
+
+[INFO] Directory: /tmp
+36K	/tmp
+[WARN] Measurement is partial; some entries may be inaccessible (du status 1).
+[INFO] Files older than seven days: 0
+
+[INFO] Directory: /var/tmp
+44K	/var/tmp
+[WARN] Measurement is partial; some entries may be inaccessible (du status 1).
+[INFO] Files older than seven days: 0
+[INFO] No temporary files were deleted.
+
+--- Maintenance Audit Complete --- 
+[INFO] Report saved to: /home/jw/SystemMaintenance/reports/maintenance_20261121_123710.txt
+[INFO] No system files, packages, or journal entries were modified.

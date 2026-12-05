@@ -1,0 +1,667 @@
+{
+  "schema_version": "1.0",
+  "findings": {
+    "SYSMAINT_DISK_SPACE_OK": {
+      "category": "storage",
+      "default_severity": "PASS",
+      "title": "Root filesystem capacity is within normal limits",
+      "significance": "Sufficient free disk space is available for normal system operation and package updates.",
+      "diagnostics": []
+    },
+    "SYSMAINT_DISK_SPACE_HIGH": {
+      "category": "storage",
+      "default_severity": "WARN",
+      "title": "Root filesystem usage exceeds warning threshold",
+      "significance": "High disk utilization can prevent package updates, block log writes, and degrade system stability.",
+      "diagnostics": [
+        "df -hT -x tmpfs -x devtmpfs -x squashfs",
+        "sudo du -xhd 1 /var | sort -h | tail -n 15",
+        "sysmaint storage"
+      ]
+    },
+    "SYSMAINT_DISK_SPACE_CRITICAL": {
+      "category": "storage",
+      "default_severity": "CRITICAL",
+      "title": "Root filesystem usage is critically full",
+      "significance": "Critically low disk space can cause service crashes, failed boots, and data corruption.",
+      "diagnostics": [
+        "df -hT -x tmpfs -x devtmpfs -x squashfs",
+        "sudo du -xhd 1 / | sort -h | tail -n 15",
+        "sudo find /var/log -type f -size +50M -exec ls -lh {} +"
+      ]
+    },
+    "SYSMAINT_DISK_SPACE_UNKNOWN": {
+      "category": "storage",
+      "default_severity": "CRITICAL",
+      "title": "Unable to determine root filesystem usage",
+      "significance": "Storage capacity could not be read, indicating a possible mount or filesystem issue.",
+      "diagnostics": [
+        "df -P /",
+        "findmnt /"
+      ]
+    },
+    "SYSMAINT_INODE_OK": {
+      "category": "storage",
+      "default_severity": "PASS",
+      "title": "Filesystem inode usage is normal",
+      "significance": "Plenty of filesystem metadata slots remain available for creating new files.",
+      "diagnostics": []
+    },
+    "SYSMAINT_INODE_HIGH": {
+      "category": "storage",
+      "default_severity": "WARN",
+      "title": "Root filesystem inode usage is elevated",
+      "significance": "Running out of inodes prevents new file creation even when free gigabytes remain.",
+      "diagnostics": [
+        "df -Pi /",
+        "sudo find / -xdev -printf '%h\\n' 2>/dev/null | sort | uniq -c | sort -nr | head -n 15"
+      ]
+    },
+    "SYSMAINT_INODE_CRITICAL": {
+      "category": "storage",
+      "default_severity": "CRITICAL",
+      "title": "Root filesystem inode table is nearly exhausted",
+      "significance": "Services and package managers will fail to create temporary or lock files.",
+      "diagnostics": [
+        "df -Pi /",
+        "sudo find /var /tmp -xdev -printf '%h\\n' 2>/dev/null | sort | uniq -c | sort -nr | head -n 15"
+      ]
+    },
+    "SYSMAINT_MEMORY_OK": {
+      "category": "resources",
+      "default_severity": "PASS",
+      "title": "Physical memory utilization is within normal limits",
+      "significance": "Adequate RAM is available without active memory starvation.",
+      "diagnostics": []
+    },
+    "SYSMAINT_MEMORY_HIGH": {
+      "category": "resources",
+      "default_severity": "WARN",
+      "title": "Physical memory utilization is elevated",
+      "significance": "Sustained high memory use increases swap activity and risks out-of-memory kills.",
+      "diagnostics": [
+        "free -h",
+        "ps -eo pid,ppid,user,%mem,%cpu,comm --sort=-%mem | head -n 15"
+      ]
+    },
+    "SYSMAINT_MEMORY_CRITICAL": {
+      "category": "resources",
+      "default_severity": "CRITICAL",
+      "title": "Physical memory is critically exhausted",
+      "significance": "The kernel OOM killer may terminate running applications or background services.",
+      "diagnostics": [
+        "free -h",
+        "ps -eo pid,ppid,user,%mem,%cpu,comm --sort=-%mem | head -n 20",
+        "journalctl -k -b --no-pager | grep -i -E 'oom|out of memory' | tail -n 20"
+      ]
+    },
+    "SYSMAINT_SWAP_OK": {
+      "category": "resources",
+      "default_severity": "PASS",
+      "title": "Swap utilization is within normal limits",
+      "significance": "Swap space is not under heavy pressure.",
+      "diagnostics": []
+    },
+    "SYSMAINT_SWAP_HIGH": {
+      "category": "resources",
+      "default_severity": "WARN",
+      "title": "Swap space utilization is high",
+      "significance": "Heavy swap usage slows system responsiveness and signals past or ongoing RAM pressure.",
+      "diagnostics": [
+        "swapon --show",
+        "vmstat 1 5",
+        "ps -eo pid,user,%mem,rss,comm --sort=-rss | head -n 15"
+      ]
+    },
+    "SYSMAINT_SERVICE_OK": {
+      "category": "services",
+      "default_severity": "PASS",
+      "title": "All systemd units are healthy",
+      "significance": "No systemd services or units are currently in a failed state.",
+      "diagnostics": []
+    },
+    "SYSMAINT_SERVICE_FAILURE": {
+      "category": "services",
+      "default_severity": "WARN",
+      "title": "One or more systemd units are in a failed state",
+      "significance": "A background service or scheduled task crashed or failed to start cleanly.",
+      "diagnostics": [
+        "systemctl --failed --no-pager",
+        "systemctl status {UNIT} --no-pager -l",
+        "journalctl -u {UNIT} -n 50 --no-pager"
+      ]
+    },
+    "SYSMAINT_REBOOT_NOT_REQUIRED": {
+      "category": "system",
+      "default_severity": "PASS",
+      "title": "No pending system reboot required",
+      "significance": "The running kernel and core libraries match installed updates.",
+      "diagnostics": []
+    },
+    "SYSMAINT_REBOOT_REQUIRED": {
+      "category": "system",
+      "default_severity": "NOTICE",
+      "title": "System reboot required to apply updates",
+      "significance": "Kernel or core system library updates remain pending until the next restart.",
+      "diagnostics": [
+        "cat /var/run/reboot-required.pkgs 2>/dev/null || ls -l /var/run/reboot-required",
+        "uname -r"
+      ]
+    },
+        "SYSMAINT_PACKAGE_DB_OK": {
+      "category": "packages",
+      "default_severity": "PASS",
+      "title": "Debian/APT package database is consistent",
+      "significance": "No half-configured, broken, or dependency-conflicted packages were found.",
+      "diagnostics": []
+    },
+    "SYSMAINT_PACKAGE_DB_ISSUE": {
+      "category": "packages",
+      "default_severity": "WARN",
+      "title": "Package database inconsistency or broken dependencies detected",
+      "significance": "Future package installations or upgrades will fail until dpkg/APT state is repaired.",
+      "diagnostics": [
+        "dpkg --audit",
+        "sudo apt-get check",
+        "grep -E '^(Start-Date|Commandline|Error):' /var/log/apt/history.log | tail -n 20"
+      ]
+    },
+    "SYSMAINT_PACKAGE_HELD": {
+      "category": "packages",
+      "default_severity": "INFO",
+      "title": "One or more packages are held back from upgrades",
+      "significance": "Held packages will not receive automatic bugfixes or security patches until unheld.",
+      "diagnostics": [
+        "apt-mark showhold"
+      ]
+    },
+    "SYSMAINT_JOURNAL_ERRORS_NONE": {
+      "category": "logs",
+      "default_severity": "PASS",
+      "title": "No critical/error journal entries in current boot",
+      "significance": "No priority-3 (err) or higher system log events were recorded since boot.",
+      "diagnostics": []
+    },
+    "SYSMAINT_JOURNAL_ERRORS": {
+      "category": "logs",
+      "default_severity": "WARN",
+      "title": "Error-priority entries recorded in current boot journal",
+      "significance": "System services, drivers, or kernel subsystems logged errors during this boot.",
+      "diagnostics": [
+        "journalctl -p 3 -b --no-pager -n 50",
+        "journalctl -p 3 -b --no-pager -o short-monotonic | awk '{print $2}' | sort | uniq -c | sort -nr"
+      ]
+    },
+    "SYSMAINT_SECURITY_UID0_OK": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Only root holds UID 0 privileges",
+      "significance": "No unexpected superuser accounts exist in /etc/passwd.",
+      "diagnostics": []
+    },
+    "SYSMAINT_SECURITY_UID0_EXTRA": {
+      "category": "security",
+      "default_severity": "CRITICAL",
+      "title": "Unexpected UID 0 account configuration detected",
+      "significance": "Any non-root account with UID 0 has unrestricted superuser access.",
+      "diagnostics": [
+        "awk -F: '$3 == 0 { print $0 }' /etc/passwd",
+        "sudo grep -E '^[^:]+:[^!*]' /etc/shadow"
+      ]
+    },
+    "SYSMAINT_FIREWALL_ACTIVE": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "UFW host firewall is enabled",
+      "significance": "Host-level packet filtering is configured or active.",
+      "diagnostics": []
+    },
+    "SYSMAINT_FIREWALL_INACTIVE": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "UFW host firewall is inactive or disabled",
+      "significance": "Listening network services may be exposed without host firewall filtering.",
+      "diagnostics": [
+        "sudo ufw status verbose",
+        "ss -lntup"
+      ]
+    },
+    "SYSMAINT_APPARMOR_ACTIVE": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "AppArmor mandatory access control is enabled",
+      "significance": "Kernel-level application confinement profiles are active.",
+      "diagnostics": []
+    },
+    "SYSMAINT_APPARMOR_DISABLED": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "AppArmor is disabled or has zero loaded profiles",
+      "significance": "Applications run without AppArmor confinement policies.",
+      "diagnostics": [
+        "sudo aa-status",
+        "cat /sys/kernel/security/lsm"
+      ]
+    },
+    "SYSMAINT_TMP_PERMS_OK": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Temporary directory permissions match standard 1777 root ownership",
+      "significance": "Sticky bit and root ownership prevent users from deleting each other's temporary files.",
+      "diagnostics": []
+    },
+    "SYSMAINT_TMP_PERMS_WARN": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "Temporary directory permissions or ownership differ from 1777 root",
+      "significance": "Improper /tmp or /var/tmp permissions create privilege escalation or denial-of-service risks.",
+      "diagnostics": [
+        "stat -c '%a %U:%G %n' /tmp /var/tmp"
+      ]
+    },
+	    "SYSMAINT_LARGE_FILES_NONE": {
+      "category": "storage",
+      "default_severity": "PASS",
+      "title": "No oversized files found above threshold",
+      "significance": "No single home-directory file exceeds the configured large-file limit.",
+      "diagnostics": []
+    },
+    "SYSMAINT_LARGE_FILES_FOUND": {
+      "category": "storage",
+      "default_severity": "NOTICE",
+      "title": "Large files exceeding threshold detected in home directory",
+      "significance": "Large archives, ISOs, or media files may be consuming significant disk space.",
+      "diagnostics": [
+        "sysmaint storage"
+      ]
+    },
+    "SYSMAINT_OLD_DOWNLOADS_NONE": {
+      "category": "storage",
+      "default_severity": "PASS",
+      "title": "No stale files found in Downloads",
+      "significance": "Downloads directory has no files exceeding the configured age threshold.",
+      "diagnostics": []
+    },
+    "SYSMAINT_OLD_DOWNLOADS_FOUND": {
+      "category": "storage",
+      "default_severity": "NOTICE",
+      "title": "Old files detected in Downloads directory",
+      "significance": "Stale installers and archives accumulate over time and consume home storage.",
+      "diagnostics": [
+        "find \"$HOME/Downloads\" -type f -mtime +180 -printf '%TY-%Tm-%Td %s %p\\n' | sort | head -n 30"
+      ]
+    },
+    "SYSMAINT_DUPLICATE_NO_SCAN": {
+      "category": "storage",
+      "default_severity": "INFO",
+      "title": "No prior duplicate file scan report exists",
+      "significance": "Run 'sysmaint duplicates' to inventory duplicate files in your home directory.",
+      "diagnostics": [
+        "sysmaint duplicates"
+      ]
+    },
+    "SYSMAINT_DUPLICATE_NONE": {
+      "category": "storage",
+      "default_severity": "PASS",
+      "title": "Latest duplicate scan found zero duplicate groups",
+      "significance": "No redundant duplicate files were recorded in the most recent scan.",
+      "diagnostics": []
+    },
+    "SYSMAINT_DUPLICATE_FILES": {
+      "category": "storage",
+      "default_severity": "NOTICE",
+      "title": "Duplicate file groups recorded in latest scan",
+      "significance": "Duplicate files are occupying recoverable space in your home directory.",
+      "diagnostics": [
+        "ls -lt \"$HOME/SystemMaintenance/reports/duplicates_\"*.csv | head -n 5"
+      ]
+    },
+    "SYSMAINT_APT_CACHE_OK": {
+      "category": "maintenance",
+      "default_severity": "PASS",
+      "title": "APT package cache size is within threshold",
+      "significance": "Downloaded .deb archives are not consuming excessive disk space.",
+      "diagnostics": []
+    },
+    "SYSMAINT_APT_CACHE_LARGE": {
+      "category": "maintenance",
+      "default_severity": "NOTICE",
+      "title": "APT package cache exceeds warning threshold",
+      "significance": "Cached .deb installer files can be safely cleared to reclaim disk space.",
+      "diagnostics": [
+        "du -sh /var/cache/apt/archives"
+      ],
+      "remediation": {
+        "level": 2,
+        "command": "sysmaint maintenance clean-cache",
+        "description": "Clear downloaded APT package archives"
+      }
+    },
+    "SYSMAINT_AUTOREMOVE_NONE": {
+      "category": "maintenance",
+      "default_severity": "PASS",
+      "title": "No orphaned packages eligible for autoremove",
+      "significance": "All automatically installed dependencies are still required by installed packages.",
+      "diagnostics": []
+    },
+    "SYSMAINT_AUTOREMOVE_CANDIDATES": {
+      "category": "maintenance",
+      "default_severity": "NOTICE",
+      "title": "Unused dependency packages are eligible for removal",
+      "significance": "Orphaned packages occupy disk space and receive unnecessary updates.",
+      "diagnostics": [
+        "apt-get -s autoremove | grep '^Remv '"
+      ],
+      "remediation": {
+        "level": 2,
+        "command": "sysmaint maintenance autoremove",
+        "description": "Review and remove unused dependency packages"
+      }
+    },
+    "SYSMAINT_UPDATES_NONE": {
+      "category": "maintenance",
+      "default_severity": "PASS",
+      "title": "System packages are up to date",
+      "significance": "No pending APT package upgrades are currently listed.",
+      "diagnostics": []
+    },
+    "SYSMAINT_UPDATES_AVAILABLE": {
+      "category": "maintenance",
+      "default_severity": "NOTICE",
+      "title": "Pending package updates are available",
+      "significance": "Installing available updates applies bugfixes and security patches.",
+      "diagnostics": [
+        "apt list --upgradable"
+      ],
+      "remediation": {
+        "level": 2,
+        "command": "sysmaint maintenance upgrade",
+        "description": "Review and install available package upgrades"
+      }
+    },
+    "SYSMAINT_JOURNAL_SIZE_OK": {
+      "category": "maintenance",
+      "default_severity": "PASS",
+      "title": "Systemd journal disk usage is within limits",
+      "significance": "Persistent journal logs are within the configured size threshold.",
+      "diagnostics": []
+    },
+    "SYSMAINT_JOURNAL_SIZE_LARGE": {
+      "category": "maintenance",
+      "default_severity": "NOTICE",
+      "title": "Systemd journal disk usage exceeds threshold",
+      "significance": "Archived journal logs can be vacuumed to reclaim /var space.",
+      "diagnostics": [
+        "journalctl --disk-usage"
+      ],
+      "remediation": {
+        "level": 2,
+        "command": "sysmaint maintenance journal-clean",
+        "description": "Vacuum archived journal files to configured limits"
+      }
+    },
+    "SYSMAINT_OLD_TMP_NONE": {
+      "category": "maintenance",
+      "default_severity": "PASS",
+      "title": "No stale temporary files exceed age threshold",
+      "significance": "/tmp and /var/tmp contain no files older than the configured retention window.",
+      "diagnostics": []
+    },
+    "SYSMAINT_OLD_TMP_FILES": {
+      "category": "maintenance",
+      "default_severity": "NOTICE",
+      "title": "Stale temporary files found in /tmp or /var/tmp",
+      "significance": "Old temporary files can be reviewed and cleaned using systemd-tmpfiles.",
+      "diagnostics": [
+        "find /tmp /var/tmp -xdev -type f -mtime +7 2>/dev/null | head -n 30"
+      ],
+      "remediation": {
+        "level": 2,
+        "command": "sysmaint maintenance temp-clean",
+        "description": "Preview and apply systemd temporary-file cleanup rules"
+      }
+    },
+    "SYSMAINT_EXPIRED_REPORTS_NONE": {
+      "category": "maintenance",
+      "default_severity": "PASS",
+      "title": "All SysMaint reports are within retention policy",
+      "significance": "No historical report files exceed the configured retention days.",
+      "diagnostics": []
+    },
+    "SYSMAINT_EXPIRED_REPORTS": {
+      "category": "maintenance",
+      "default_severity": "NOTICE",
+      "title": "Historical SysMaint reports exceed retention policy",
+      "significance": "Old report files can be pruned to keep ~/SystemMaintenance/reports tidy.",
+      "diagnostics": [
+        "find \"$HOME/SystemMaintenance/reports\" -maxdepth 1 -type f -mtime +30"
+      ],
+      "remediation": {
+        "level": 1,
+        "command": "sysmaint maintenance clean-reports",
+        "description": "Remove SysMaint reports older than configured retention"
+      }
+    },
+    "SYSMAINT_CPU_LOAD_OK": {
+      "category": "resources",
+      "default_severity": "PASS",
+      "title": "CPU load average is within normal core capacity",
+      "significance": "System CPU load is balanced relative to available logical cores.",
+	  "diagnostics": []
+    },
+    "SYSMAINT_CPU_LOAD_HIGH": {
+      "category": "resources",
+      "default_severity": "WARN",
+      "title": "System load average exceeds CPU core count",
+      "significance": "Sustained load above core count indicates CPU contention or heavy I/O wait.",
+      "diagnostics": [
+        "uptime",
+        "ps -eo pid,ppid,user,%cpu,%mem,state,comm --sort=-%cpu | head -n 15",
+        "vmstat 1 5"
+      ]
+    },
+    "SYSMAINT_ZOMBIE_PROCESSES_NONE": {
+      "category": "resources",
+      "default_severity": "PASS",
+      "title": "No defunct zombie processes detected",
+      "significance": "Parent processes are reaping child processes properly.",
+      "diagnostics": []
+    },
+    "SYSMAINT_ZOMBIE_PROCESSES_FOUND": {
+      "category": "resources",
+      "default_severity": "WARN",
+      "title": "Defunct (zombie) processes detected",
+      "significance": "A parent application is failing to reap terminated child processes.",
+      "diagnostics": [
+        "ps -eo pid,ppid,user,state,comm | awk '$4 ~ /Z/ {print $0}'"
+      ]
+    },
+    "SYSMAINT_MOUNTS_OK": {
+      "category": "storage",
+      "default_severity": "PASS",
+      "title": "All configured filesystems are mounted read-write cleanly",
+      "significance": "Active mounts match /etc/fstab and no block filesystem has dropped read-only.",
+      "diagnostics": []
+    },
+    "SYSMAINT_RO_MOUNT_DETECTED": {
+      "category": "storage",
+      "default_severity": "CRITICAL",
+      "title": "Block filesystem is mounted read-only",
+      "significance": "The kernel often remounts a filesystem read-only after detecting disk or journal corruption.",
+      "diagnostics": [
+        "findmnt -lo source,target,fstype,options | grep -E '(^|,)ro(,|$)'",
+        "dmesg -T | grep -i -E 'remount|ext4-fs|xfs|btrfs|i/o error' | tail -n 25"
+      ]
+    },
+    "SYSMAINT_FSTAB_MISSING_MOUNT": {
+      "category": "storage",
+      "default_severity": "WARN",
+      "title": "One or more /etc/fstab entries are not currently mounted",
+      "significance": "A configured partition or volume failed to mount at boot or was unmounted.",
+      "diagnostics": [
+        "cat /etc/fstab",
+        "findmnt --verify"
+      ]
+    },
+	    "SYSMAINT_BOOT_TIME_OK": {
+      "category": "boot",
+      "default_severity": "PASS",
+      "title": "System boot duration is within expected threshold",
+      "significance": "Kernel and userspace initialization completed promptly.",
+      "diagnostics": []
+    },
+    "SYSMAINT_BOOT_TIME_SLOW": {
+      "category": "boot",
+      "default_severity": "NOTICE",
+      "title": "Total system boot duration exceeded threshold",
+      "significance": "One or more systemd services or device waits delayed startup.",
+      "diagnostics": [
+        "systemd-analyze",
+        "systemd-analyze blame | head -n 15",
+        "systemd-analyze critical-chain"
+      ]
+    },
+    "SYSMAINT_KERNEL_HEALTH_OK": {
+      "category": "boot",
+      "default_severity": "PASS",
+      "title": "No kernel oops, panic, or OOM events detected in current boot",
+      "significance": "Kernel ring buffer shows no critical fault signatures since boot.",
+      "diagnostics": []
+    },
+    "SYSMAINT_KERNEL_ERRORS": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Kernel fault, OOM, or hardware error messages found in boot log",
+      "significance": "The kernel logged severe driver, memory, or hardware error events during this boot.",
+      "diagnostics": [
+        "journalctl -k -b -p err --no-pager -n 40",
+        "journalctl -k -b --no-pager | grep -i -E 'oom|out of memory|segfault|bug:|call trace|hardware error' | tail -n 30"
+      ]
+    },
+    "SYSMAINT_CRASH_DUMPS_NONE": {
+      "category": "boot",
+      "default_severity": "PASS",
+      "title": "No crash reports found in /var/crash",
+      "significance": "No unreviewed application or kernel crash dumps are stored in /var/crash.",
+      "diagnostics": []
+    },
+    "SYSMAINT_CRASH_DUMPS_FOUND": {
+      "category": "boot",
+      "default_severity": "NOTICE",
+      "title": "Crash report files detected in /var/crash",
+      "significance": "A program or service crashed previously and left crash artifacts in /var/crash.",
+      "diagnostics": [
+        "ls -lh /var/crash"
+      ]
+    },
+    "SYSMAINT_NET_GATEWAY_OK": {
+      "category": "network",
+      "default_severity": "PASS",
+      "title": "Default network gateway is configured and reachable",
+      "significance": "A valid IPv4/IPv6 default route exists on an active network interface.",
+      "diagnostics": []
+    },
+    "SYSMAINT_NET_GATEWAY_MISSING": {
+      "category": "network",
+      "default_severity": "WARN",
+      "title": "No default network gateway route configured",
+      "significance": "Without a default route, outbound network traffic beyond the local subnet will fail.",
+      "diagnostics": [
+        "ip -brief addr",
+        "ip route show",
+        "nmcli general status 2>/dev/null || networkctl status 2>/dev/null"
+      ]
+    },
+    "SYSMAINT_NET_DNS_OK": {
+      "category": "network",
+      "default_severity": "PASS",
+      "title": "System DNS resolver configuration is present and responsive",
+      "significance": "Hostname resolution is active via configured DNS servers.",
+      "diagnostics": []
+    },
+    "SYSMAINT_NET_DNS_FAILED": {
+      "category": "network",
+      "default_severity": "WARN",
+      "title": "DNS resolver configuration missing or hostname lookup failed",
+      "significance": "Applications cannot translate domain names into IP addresses.",
+      "diagnostics": [
+        "resolvectl status 2>/dev/null || cat /etc/resolv.conf",
+        "getent hosts ubuntu.com"
+      ]
+    },
+    "SYSMAINT_NET_IFACE_ERRORS_NONE": {
+      "category": "network",
+      "default_severity": "PASS",
+      "title": "Network interfaces show zero TX/RX error counters",
+      "significance": "Physical and virtual network links are operating without packet errors.",
+      "diagnostics": []
+    },
+    "SYSMAINT_NET_IFACE_ERRORS": {
+      "category": "network",
+      "default_severity": "WARN",
+      "title": "Network interface packet errors detected",
+      "significance": "Elevated RX/TX errors indicate cabling, driver, or wireless signal issues.",
+      "diagnostics": [
+        "ip -s link"
+      ]
+    },
+        "SYSMAINT_TREND_STABLE": {
+      "category": "trends",
+      "default_severity": "PASS",
+      "title": "System metrics are stable compared to previous baseline",
+      "significance": "No abnormal jumps in disk usage, memory pressure, journal size, or service failures occurred since the last snapshot.",
+      "diagnostics": []
+    },
+    "SYSMAINT_TREND_DISK_SPIKE": {
+      "category": "trends",
+      "default_severity": "WARN",
+      "title": "Root filesystem usage increased sharply since last baseline",
+      "significance": "Rapid disk consumption can exhaust free space even before static capacity thresholds are crossed.",
+      "diagnostics": [
+        "sudo du -xhd 1 / 2>/dev/null | sort -h | tail -n 15",
+        "du -xhd 1 \"$HOME\" 2>/dev/null | sort -h | tail -n 15",
+        "sysmaint overview diff"
+      ]
+    },
+    "SYSMAINT_TREND_JOURNAL_SPIKE": {
+      "category": "trends",
+      "default_severity": "NOTICE",
+      "title": "Systemd journal size grew significantly since last baseline",
+      "significance": "Rapid journal growth indicates a noisy or repeatedly failing service writing high log volume.",
+      "diagnostics": [
+        "journalctl --disk-usage",
+        "journalctl -b -p err --no-pager -n 30"
+      ]
+    },
+    "SYSMAINT_TREND_NEW_FAILURES": {
+      "category": "trends",
+      "default_severity": "WARN",
+      "title": "New failed systemd unit(s) appeared since last baseline",
+      "significance": "A service that was healthy in the previous baseline has entered a failed state.",
+      "diagnostics": [
+        "systemctl --failed --no-pager",
+        "systemctl --user --failed --no-pager"
+      ]
+    },
+    "SYSMAINT_DRIFT_NONE": {
+      "category": "changes",
+      "default_severity": "PASS",
+      "title": "No software or persistence drift detected since last snapshot",
+      "significance": "Installed packages, enabled services/timers, and cron entries match the previous software baseline.",
+      "diagnostics": []
+    },
+    "SYSMAINT_DRIFT_DETECTED": {
+      "category": "changes",
+      "default_severity": "NOTICE",
+      "title": "Software or persistence configuration changes detected since last snapshot",
+      "significance": "Reviewing recently added/upgraded packages or newly enabled services helps trace unexpected behavior.",
+      "diagnostics": [
+        "sysmaint changes",
+        "grep -E '^(Start-Date|Commandline|Install|Upgrade|Remove):' /var/log/apt/history.log | tail -n 25",
+        "systemctl list-unit-files --state=enabled --no-pager"
+      ]
+    }
+  }
+}
+
+
