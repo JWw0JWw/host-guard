@@ -52,12 +52,13 @@
 
 1. [x] **Step 1 — overview correctness (COMPLETE 2026-12-05):** `overview.sh` now exports `SYSMAINT_OVERVIEW_MODE=1` for all modules, so `diagnostics.sh` takes the no-report path (no `exec > >(tee …)`) and prints "Output included in the overview report." Verified: one overview run created exactly 1 `overview_*.txt` and 0 new `diagnostics_*.txt`; standalone `sysmaint diagnostics` still writes its own report.
 2. [x] **Step 2 — engine unification (COMPLETE 2026-12-05):** `findings_engine.py` gained `render-investigate FINDING_ID [KEY=VALUE …] [--catalog PATH]`; `investigate.sh` now delegates to it (inline catalog reader removed). ACTIONABLE is defined once as a remediation at Level <= 3 (NOTICE/WARN/CRITICAL) and reused for counts, remediation candidates, and diagnostics rendering, which now also shows NOTICE actions in an "OPTIONAL / MAINTENANCE ACTIONS (ACTIONABLE NOTICES)" block tagged `[ACTIONABLE]`. `investigate` now exits 1 for unknown Finding IDs. Verified: selftest 36/36; test_structure 77/77; a real overview run reports `1 Actionable` with exactly 1 rendered actionable item.
-3. `BOOT_WARN_SECONDS` is missing from `config/settings.conf` (silent default 60); `DUPLICATE_SCAN_DIR` / `DUPLICATE_MIN_SIZE` are unused (`duplicate_scan.py` hardcodes `$HOME` and `--min-size-mib 1`).
-4. `set -o pipefail` exists only in `backup.sh`; other pipe-heavy audit modules can mask failures.
+3. [x] **Step 3 — contract hardening (COMPLETE 2026-12-05):** `init_findings` loads the findings contract once per process (valid IDs into an associative array via new `list-finding-ids`, declared placeholders via `list-placeholders`); `record_finding` rejects invalid severities and unregistered IDs with a clear `[FAIL]` and exit 2. The catalog declares `placeholder_schema.allowed` (schema_version 1.1) and `validate-catalog` rejects undeclared `{PLACEHOLDER}`s. `sysmaint test` is now a thin alias for `selftest` (`foundation_test` removed). Verified: selftest 41/41; test_structure 78/78; real overview exit 0 with `1 Actionable`.
+4. `BOOT_WARN_SECONDS` is missing from `config/settings.conf` (silent default 60); `DUPLICATE_SCAN_DIR` / `DUPLICATE_MIN_SIZE` are unused (`duplicate_scan.py` hardcodes `$HOME` and `--min-size-mib 1`).
+5. `set -o pipefail` exists only in `backup.sh`; other pipe-heavy audit modules can mask failures.
 
 ### Exact Next Step
 
-Begin **Step 3 — contract hardening**: validate severity and Finding-ID format inside `record_finding` (fail fast instead of selftest-only detection), declare the allowed catalog placeholder names, and collapse `sysmaint test` into a `selftest` alias/shared implementation.
+Begin **Step 4 — remediation tiers as data**: extend the catalog schema with `remediation.level` 1–4, `requires_confirm`, `dry_run` and `verify` fields, backfill the 7 existing entries, add Level 3/4 entries for `SYSMAINT_RO_MOUNT_DETECTED` and `SYSMAINT_SECURITY_UID0_EXTRA`, and make the renderer label actions by tier (Level 4 = guidance only, never an executable command).
 
 ---
 

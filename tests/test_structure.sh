@@ -124,6 +124,13 @@ for command in test selftest health boot network storage duplicates backup secur
     check_command "$command"
 done
 
+# sysmaint test must be a thin alias for selftest.
+if awk '/^[[:space:]]*test\)/,/;;/' "$ROOT/sysmaint" | grep -q 'modules/selftest/selftest.sh'; then
+    pass "sysmaint test aliases selftest"
+else
+    fail "sysmaint test does not alias selftest"
+fi
+
 # Maintenance action registration.
 for action in clean-cache autoremove journal-clean temp-clean clean-reports update-index upgrade; do
     check_action "$action"

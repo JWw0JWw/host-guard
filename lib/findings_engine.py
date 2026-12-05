@@ -7,6 +7,7 @@
 # ============================================================
 
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -316,7 +317,7 @@ def render_module_footer(findings_path: Path, catalog_path: Path) -> str:
         out.append("Priority Findings:")
         for item in priority:
             entry = catalog.get(item.finding_id, {})
-            tag = " [ACTIONABLE]" if entry.get("remediation") else ""
+            tag = " [ACTIONABLE]" if is_actionable(item, catalog) else ""
             out.append(f"  - [{item.severity}]{tag} {item.message}")
 
     out.extend(render_remediation_candidates(findings, catalog))
@@ -354,7 +355,7 @@ def render_overview_sections(
             out.append("------------------------------------------------------------")
             for item in priority:
                 entry = catalog.get(item.finding_id, {})
-                tag = " [ACTIONABLE]" if entry.get("remediation") else ""
+                tag = " [ACTIONABLE]" if is_actionable(item, catalog) else ""
                 out.append(
                     f"  - [{item.severity}]{tag} ({item.module}) {item.message}"
                 )
@@ -477,6 +478,32 @@ def validate_catalog(catalog_path: Path) -> int:
             print(f"ERROR: Finding '{fid}' diagnostics must be a list", file=sys.stderr)
             errors += 1
 
+    placeholder_schema = data.get("placeholder_schema") or {}
+    allowed_placeholders = set(placeholder_schema.get("allowed") or [])
+    if not allowed_placeholders:
+        print(
+            "ERROR: Catalog 'placeholder_schema.allowed' is missing or empty.",
+            file=sys.stderr,
+        )
+        errors += 1
+    else:
+        used_placeholders = set()
+        for entry in findings.values():
+            for text in entry.get("diagnostics", []):
+                used_placeholders.update(re.findall(r"\{([A-Z0-9_]+)\}", text))
+            remediation = entry.get("remediation") or {}
+            used_placeholders.update(
+                re.findall(r"\{([A-Z0-9_]+)\}", remediation.get("command", ""))
+            )
+
+        undeclared = used_placeholders - allowed_placeholders
+        if undeclared:
+            print(
+                f"ERROR: Undeclared placeholders used in catalog: {sorted(undeclared)}",
+                file=sys.stderr,
+            )
+            errors += 1
+
     if errors:
         return 1
 
@@ -527,6 +554,34 @@ def main() -> int:
 
     if command == "render-investigate":
         return render_investigate(cli_args)
+
+    if command == "list-finding-ids":
+        cat_path = Path(cli_args.pop(0)) if cli_args else DEFAULT_CATALOG_PATH
+        catalog = load_catalog(cat_path)
+        if not catalog:
+            print(f"[FAIL] Diagnostic catalog not found: {cat_path}", file=sys.stderr)
+            return 1
+        for finding_id in sorted(catalog):
+            print(finding_id)
+        return 0
+
+    if command == "list-placeholders":
+        cat_path = Path(cli_args.pop(0)) if cli_args else DEFAULT_CATALOG_PATH
+        if not cat_path.is_file():
+            print(f"[FAIL] Diagnostic catalog not found: {cat_path}", file=sys.stderr)
+            return 1
+        try:
+            data = json.loads(cat_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            print(f"ERROR: Invalid JSON in catalog: {exc}", file=sys.stderr)
+            return 1
+        allowed = (data.get("placeholder_schema") or {}).get("allowed") or []
+        if not allowed:
+            print("ERROR: Catalog 'placeholder_schema.allowed' is empty.", file=sys.stderr)
+            return 1
+        for name in allowed:
+            print(name)
+        return 0
 
     print(f"Unknown command: {command}", file=sys.stderr)
     return 2

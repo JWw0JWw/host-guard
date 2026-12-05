@@ -127,6 +127,79 @@ PY
         record_fail "Unregistered finding IDs found in modules:"
         printf '%s\n' "$missing_ids"
     fi
+
+    local declared_placeholders
+    declared_placeholders=$(python3 "$SYSMAINT_FINDINGS_ENGINE" \
+        list-placeholders "$SYSMAINT_CATALOG_FILE" 2>/dev/null | tr '\n' ' ' || true)
+    if [[ -n "$declared_placeholders" ]]; then
+        record_pass "Catalog placeholder schema declares: ${declared_placeholders% }"
+    else
+        record_fail "Catalog placeholder schema is missing or empty"
+    fi
+
+    local tmp_catalog
+    tmp_catalog=$(mktemp "/tmp/sysmaint_catalog.XXXXXX")
+    python3 - "$SYSMAINT_CATALOG_FILE" "$tmp_catalog" <<'PY'
+import json, sys
+from pathlib import Path
+
+source = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+first_id = next(iter(source["findings"]))
+source["findings"][first_id].setdefault("diagnostics", []).append(
+    "echo {UNDECLARED_PLACEHOLDER_CHECK}"
+)
+Path(sys.argv[2]).write_text(json.dumps(source), encoding="utf-8")
+PY
+
+    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$tmp_catalog" >/dev/null 2>&1; then
+        record_fail "Catalog validation accepted an undeclared {PLACEHOLDER}"
+    else
+        record_pass "Catalog validation rejects undeclared {PLACEHOLDER}"
+    fi
+    rm -f -- "$tmp_catalog"
+}
+
+# ------------------------------------------------------------
+# 5. record_finding runtime contract
+# ------------------------------------------------------------
+
+test_record_finding_contract() {
+    section "5. record_finding Runtime Contract"
+
+    local probe_file
+    probe_file=$(mktemp "/tmp/sysmaint_contract.XXXXXX")
+
+    if ( export SYSMAINT_SHARED_FINDINGS_FILE="$probe_file"
+         source "$SYSMAINT_ROOT/lib/common.sh"
+         init_findings probe
+         record_finding "BOGUS" "SYSMAINT_DISK_SPACE_OK" "invalid severity"
+    ) >/dev/null 2>&1; then
+        record_fail "Invalid severity was accepted by record_finding"
+    else
+        record_pass "Invalid severity rejected by record_finding"
+    fi
+
+    if ( export SYSMAINT_SHARED_FINDINGS_FILE="$probe_file"
+         source "$SYSMAINT_ROOT/lib/common.sh"
+         init_findings probe
+         record_finding "PASS" "SYSMAINT_NOT_IN_CATALOG" "unregistered ID"
+    ) >/dev/null 2>&1; then
+        record_fail "Unregistered Finding ID was accepted by record_finding"
+    else
+        record_pass "Unregistered Finding ID rejected by record_finding"
+    fi
+
+    if ( export SYSMAINT_SHARED_FINDINGS_FILE="$probe_file"
+         source "$SYSMAINT_ROOT/lib/common.sh"
+         init_findings probe
+         record_finding "PASS" "SYSMAINT_DISK_SPACE_OK" "valid finding"
+    ) >/dev/null 2>&1; then
+        record_pass "Registered Finding ID with valid severity accepted"
+    else
+        record_fail "Valid finding was rejected by record_finding"
+    fi
+
+    rm -f -- "$probe_file"
 }
 
 # ------------------------------------------------------------
@@ -208,6 +281,7 @@ test_core_files
 test_code_syntax
 test_catalog_integrity
 test_findings_engine_pipeline
+test_record_finding_contract
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"
