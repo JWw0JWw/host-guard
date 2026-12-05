@@ -3,3 +3,9 @@ __pycache__/
 *.o
 *.log
 .DS_Store
+
+# Generated runtime artifacts (reports, snapshots, logs, backups)
+reports/
+snapshots/
+logs/
+backups/

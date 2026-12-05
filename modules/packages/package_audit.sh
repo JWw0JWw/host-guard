@@ -9,7 +9,8 @@
 
 set -o nounset
 
-SYSMAINT_ROOT="$HOME/SystemMaintenance"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SYSMAINT_ROOT/lib/common.sh"
 

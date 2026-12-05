@@ -1,7 +1,7 @@
 # PROGRESS.md — SystemMaintenance (`sysmaint`) Development Status & Roadmap
 
 **Current Version:** `0.5.0`  
-**Last Updated:** 2026-12-04  
+**Last Updated:** 2026-12-05  
 **Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, and Self-Test are operational and passing all checks.
 
 ---
@@ -33,20 +33,31 @@
 
 ---
 
-## 2. Known Minor Bugs & Immediate Cleanup Queue (Start Here)
+## 2. Known Minor Bugs & Immediate Cleanup Queue
 
-Before adding major new modules, clean up these small rough edges discovered in v0.5.0:
+### Step 0 — Housekeeping & Foundations (COMPLETE 2026-12-05)
 
-1. **Typo in `sysmaint` `selftest` argument forwarding (`sysmaint` line 161):**
-   - Current: `bash "$SYSMAINT_ROOT/modules/selftest/selftest.sh" "{@:2}"`
-   - Fix: Change `"{@:2}"` to `"${@:2}"`.
-2. **Help text command name mismatch (`sysmaint` line 89):**
-   - Current example lists `sysmaint compare`, whereas the registered command is `sysmaint changes`.
-   - Fix: Update help example to `sysmaint changes`.
-3. **Integrate `modules/diagnostics/diagnostics.sh` with Unified Findings:**
-   - Currently `diagnostics.sh` prints hardware/OS inventory without calling `init_findings` / `record_finding` / `finalize_findings`. Add lightweight `PASS`/`INFO` findings (e.g., `SYSMAINT_DIAG_INVENTORY_OK`, `SYSMAINT_FIRMWARE_UEFI` / `SYSMAINT_FIRMWARE_BIOS`) and register them in `config/diagnostic_catalog.json`.
-4. **Clean up unused directory `modules/changes/`:**
-   - `modules/changes/` is currently empty because drift logic resides in `lib/drift_engine.py`. Either remove the empty directory or add a thin wrapper if needed.
+- [x] **`sysmaint` `selftest` argument forwarding:** Fixed `"{@:2}"` → `"${@:2}"`.
+- [x] **Help text command name mismatch:** Help now advertises `sysmaint changes` (the registered command).
+- [x] **Unused directory `modules/changes/`:** Removed (drift logic lives in `lib/drift_engine.py`).
+- [x] **Standardized root resolution:** All 12 modules now derive `SYSMAINT_ROOT` from `${BASH_SOURCE[0]}` (`SCRIPT_DIR/../..`), matching `diagnostics.sh` and `backup.sh`. `sysmaint` itself still hardcodes `$HOME/SystemMaintenance` as the installed entrypoint, and `lib/common.sh` keeps that as the `${SYSMAINT_ROOT:-…}` fallback.
+- [x] **Runtime artifacts untracked:** Added `reports/`, `snapshots/`, `logs/`, `backups/` to `.gitignore`; `git rm -r --cached reports snapshots` removed them from the index (files remain on disk).
+- [x] **Verified:** `./sysmaint selftest` → 31/31 passed; `tests/test_structure.sh` → 75/75 passed.
+
+### Still Open
+
+- [ ] **Integrate `modules/diagnostics/diagnostics.sh` with Unified Findings:** `diagnostics.sh` still prints hardware/OS inventory without calling `init_findings` / `record_finding` / `finalize_findings`. Add lightweight `PASS`/`INFO` findings (e.g., `SYSMAINT_DIAG_INVENTORY_OK`, `SYSMAINT_FIRMWARE_UEFI` / `SYSMAINT_FIRMWARE_BIOS`) and register them in `config/diagnostic_catalog.json`.
+
+### Active Issues Identified in Phase 5 Analysis (not yet fixed)
+
+1. `SYSMAINT_OVERVIEW_MODE` is read by `diagnostics.sh:75` but never set by `overview.sh` → every overview run also writes a duplicate `reports/diagnostics_*.txt` via `exec > >(tee …)`.
+2. ACTIONABLE vs DIAGNOSTIC ACTIONS disagree: `compute_counts` counts NOTICE-with-remediation as actionable, but `render_diagnostic_actions` renders only CRITICAL/WARN.
+3. `BOOT_WARN_SECONDS` is missing from `config/settings.conf` (silent default 60); `DUPLICATE_SCAN_DIR` / `DUPLICATE_MIN_SIZE` are unused (`duplicate_scan.py` hardcodes `$HOME` and `--min-size-mib 1`).
+4. `set -o pipefail` exists only in `backup.sh`; other pipe-heavy audit modules can mask failures.
+
+### Exact Next Step
+
+Begin **Step 1 — overview correctness**: export `SYSMAINT_OVERVIEW_MODE=1` in `modules/overview/overview.sh`, remove the duplicate-report `exec > >(tee …)` path in `diagnostics.sh`, then verify one overview run produces exactly one report artifact and no `reports/diagnostics_*.txt`.
 
 ---
 

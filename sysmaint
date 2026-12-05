@@ -90,7 +90,7 @@ Examples:
     sysmaint overview
     sysmaint overview diff
     sysmaint trends
-    sysmaint compare
+    sysmaint changes
     sysmaint investigate
 
 Project location:
@@ -203,7 +203,7 @@ case "${1:-help}" in
         foundation_test
         ;;
 	selftest)
-		bash "$SYSMAINT_ROOT/modules/selftest/selftest.sh" "{@:2}"
+		bash "$SYSMAINT_ROOT/modules/selftest/selftest.sh" "${@:2}"
 		;;
 		
     health)

@@ -8,7 +8,8 @@
 
 set -o nounset
 
-SYSMAINT_ROOT="$HOME/SystemMaintenance"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 MOUNT="/run/media/jw/034e4a7c-2f08-4919-a698-63815ff4880c"
 
 if ! mountpoint -q "$MOUNT"; then
