@@ -518,7 +518,7 @@
         "description": "Remove SysMaint reports older than configured retention",
         "requires_confirm": false,
         "dry_run": null,
-        "verify": "find \"$HOME/SystemMaintenance/reports\" -maxdepth 1 -type f -mtime +30 | wc -l"
+        "verify": "find \"$HOME/SystemMaintenance/reports\" -maxdepth 1 -type f \\( -name '*.txt' -o -name '*.csv' \\) -mtime +\"${REPORT_RETENTION_DAYS:-30}\" | wc -l"
       }
     },
     "SYSMAINT_CPU_LOAD_OK": {

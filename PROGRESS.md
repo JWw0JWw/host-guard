@@ -2,7 +2,7 @@
 
 **Current Version:** `0.5.0`  
 **Last Updated:** 2026-12-05  
-**Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, and Self-Test are operational and passing all checks.
+**Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, Catalog-Driven Remediation, and Self-Test are operational and passing all checks.
 
 ---
 
@@ -21,7 +21,7 @@
   - `storage` (`modules/storage/storage_audit.sh` & `duplicate_scan.py`): Filesystem overview, read-only block mount detection, `/etc/fstab` vs. active mount verification, large home files, stale Downloads, and SHA-256 duplicate scan summary.
   - `security` (`modules/security/security_audit.sh`): UID 0 audit, UFW status, AppArmor kernel status, `/tmp` & `/var/tmp` `1777 root:root` permissions, and listening socket listing.
   - `packages` (`modules/packages/package_audit.sh`): `dpkg --audit`, non-standard `dpkg-query` package states, held packages (`apt-mark showhold`), and DEB/Snap/Flatpak counts.
-  - `maintenance` (`maintenance_audit.sh` & `maintenance_actions.sh`): Audits and interactive cleanup for APT cache, `autoremove`, pending upgrades, journal disk usage, stale `/tmp` files, and expired SysMaint reports.
+  - `maintenance` (`maintenance_audit.sh` & `maintenance_actions.sh`): Audits and cleanup for APT cache, `autoremove`, pending upgrades, journal disk usage, stale `/tmp` files, and expired SysMaint reports. Actions read remediation tiers and verification checks from the catalog and run a Detect → Resolve → Verify loop; `AUTO_CLEAN_EXPIRED_REPORTS` is opt-in (default `false`).
 - **Historical Baseline & Drift Engines:**
   - `trends` (`lib/baseline_engine.py`): Saves rolling 50-snapshot history in `snapshots/baseline_history.json` and alerts on disk usage jumps (`>= +5%`), journal growth (`>= +100 MB`), and newly failed units.
   - `changes` (`lib/drift_engine.py`): Tracks DEB versions, Snap revisions, enabled system/user systemd units, and cron digests in `snapshots/software_baseline.json`.
@@ -54,20 +54,21 @@
 2. [x] **Step 2 — engine unification (COMPLETE 2026-12-05):** `findings_engine.py` gained `render-investigate FINDING_ID [KEY=VALUE …] [--catalog PATH]`; `investigate.sh` now delegates to it (inline catalog reader removed). ACTIONABLE is defined once as a remediation at Level <= 3 (NOTICE/WARN/CRITICAL) and reused for counts, remediation candidates, and diagnostics rendering, which now also shows NOTICE actions in an "OPTIONAL / MAINTENANCE ACTIONS (ACTIONABLE NOTICES)" block tagged `[ACTIONABLE]`. `investigate` now exits 1 for unknown Finding IDs. Verified: selftest 36/36; test_structure 77/77; a real overview run reports `1 Actionable` with exactly 1 rendered actionable item.
 3. [x] **Step 3 — contract hardening (COMPLETE 2026-12-05):** `init_findings` loads the findings contract once per process (valid IDs into an associative array via new `list-finding-ids`, declared placeholders via `list-placeholders`); `record_finding` rejects invalid severities and unregistered IDs with a clear `[FAIL]` and exit 2. The catalog declares `placeholder_schema.allowed` (schema_version 1.1) and `validate-catalog` rejects undeclared `{PLACEHOLDER}`s. `sysmaint test` is now a thin alias for `selftest` (`foundation_test` removed). Verified: selftest 41/41; test_structure 78/78; real overview exit 0 with `1 Actionable`.
 4. [x] **Step 4 — remediation tiers as data (COMPLETE 2026-12-05):** the catalog now supports `remediation.level` 1–4 with `description`, `command` (Levels 1–3) or `guidance` (Level 4), `requires_confirm`, `dry_run` and `verify`. 15 entries carry remediation (6 backfilled: levels 1–2; 9 added: SERVICE_FAILURE, PACKAGE_DB_ISSUE, FIREWALL_INACTIVE, APPARMOR_DISABLED, TMP_PERMS_WARN, FSTAB_MISSING_MOUNT at Level 3, and DISK_SPACE_CRITICAL, SECURITY_UID0_EXTRA, RO_MOUNT_DETECTED at Level 4). Levels 1–3 render as ACTIONABLE with confirm/dry-run/verify labels; Level 4 renders under "MANUAL / HIGH-RISK GUIDANCE (LEVEL 4, NOT AUTO-EXECUTED)" and never increments ACTIONABLE. `validate-catalog` enforces every field and rejects a Level 4 executable `command`. Verified: selftest 48/48; test_structure 78/78; real overview `2 Actionable` with 2 rendered actionable items; Level 3 and Level 4 `investigate` rendering confirmed.
-5. `BOOT_WARN_SECONDS` is missing from `config/settings.conf` (silent default 60); `DUPLICATE_SCAN_DIR` / `DUPLICATE_MIN_SIZE` are unused (`duplicate_scan.py` hardcodes `$HOME` and `--min-size-mib 1`).
-6. `set -o pipefail` exists only in `backup.sh`; other pipe-heavy audit modules can mask failures.
+5. [x] **Step 5 — Detect → Resolve → Verify (COMPLETE 2026-12-05):** `maintenance_actions.sh` now reads `level`, `description`, `command`, `guidance`, `requires_confirm`, `dry_run` and `verify` from the catalog through the new `findings_engine.py get-remediation` command (no JSON parsing in Bash). Each action prints a Detect before-state, enforces the tier gate (Level 4 refused with guidance only; Level 2–3 always confirm after showing the dry-run preview; `--auto` accepted only for Level 1), executes the action, then runs the catalog `verify` check and compares numeric before/after metrics. `clean-reports --auto` is the Level 1 non-interactive path, and `AUTO_CLEAN_EXPIRED_REPORTS=false` (new in `config/settings.conf`) gates the optional overview-time cleanup. The `SYSMAINT_EXPIRED_REPORTS` catalog `verify` check was aligned with the actual deletion set (`*.txt`/`*.csv`, configurable `REPORT_RETENTION_DAYS` exported to the child shell) after diff review. Verified: selftest 54/54; test_structure 81/81; catalog validates (73 entries); an end-to-end `AUTO_CLEAN_EXPIRED_REPORTS=true` overview run removed a synthetic 40-day-old `.txt` report (`Resolved: 1 -> 0`) while preserving a non-report `.md`, with the setting restored to `false`; real `clean-reports --auto` reported 0 expired reports; `clean-cache` showed before-state and preview and left the cache untouched when declined.
+6. `BOOT_WARN_SECONDS` is missing from `config/settings.conf` (silent default 60); `DUPLICATE_SCAN_DIR` / `DUPLICATE_MIN_SIZE` are unused (`duplicate_scan.py` hardcodes `$HOME` and `--min-size-mib 1`).
+7. `set -o pipefail` exists only in `backup.sh`; other pipe-heavy audit modules can mask failures.
 
 ### Exact Next Step
 
-Begin **Step 5 — the Detect → Resolve → Verify loop**: upgrade `modules/maintenance/maintenance_actions.sh` so `clean-cache`, `autoremove`, `journal-clean`, `temp-clean` and `clean-reports` record before/after values, log what was recovered, and run the catalog `verify` check afterwards to confirm the finding is resolved.
+Begin **Step 6 — module expansion (Phase 6)**: categorize recurring boot/kernel/journal errors in `modules/boot/boot_audit.sh` and `modules/health/health_check.sh` into Storage, Memory/OOM, Hardware/MCE, Graphics/GPU, Networking, Services and ACPI/Firmware groups, and add previous-boot error inspection when persistent logs exist.
 
 ---
 
 ## 3. Prioritized Roadmap (Next Development Phases)
 
-### Phase 5 — Action Verification Loop (`Detect -> Resolve -> Verify`)
-- Upgrade `modules/maintenance/maintenance_actions.sh` so every cleanup action (`clean-cache`, `autoremove`, `journal-clean`, `temp-clean`, `clean-reports`) measures **before vs. after** values, logs space/items recovered, and re-runs the corresponding audit check to confirm the finding is resolved.
-- Add optional Level 1 automatic report retention cleanup (`clean_old_reports --auto`) during `sysmaint overview` (configurable via `AUTO_CLEAN_EXPIRED_REPORTS=true|false` in `config/settings.conf`).
+### Phase 5 — Action Verification Loop (`Detect -> Resolve -> Verify`) — COMPLETE 2026-12-05
+- All cleanup actions (`clean-cache`, `autoremove`, `journal-clean`, `temp-clean`, `clean-reports`, `upgrade`) run Detect → Resolve → Verify using catalog tiers, dry-run previews, confirmation gates and `verify` checks.
+- Level 1 report retention cleanup is available via `sysmaint maintenance clean-reports --auto`; `AUTO_CLEAN_EXPIRED_REPORTS=true` additionally runs it at the end of `sysmaint overview` (default `false`, so audits stay read-only).
 
 ### Phase 6 — Boot, Kernel & Journal Error Categorization
 - Upgrade `modules/boot/boot_audit.sh` and `modules/health/health_check.sh` to group and classify recurring `journalctl -p 3 -b` errors into categories (**Storage**, **Memory/OOM**, **Hardware/MCE**, **Graphics/GPU**, **Networking**, **Services**, **ACPI/Firmware**) instead of reporting only a raw line count.

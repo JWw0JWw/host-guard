@@ -141,6 +141,15 @@ generate_overview() {
     rm -f -- "$shared_findings" "$body_file"
     unset SYSMAINT_SHARED_FINDINGS_FILE
     log_write "INFO" "Generated overview report: $report_file"
+
+    # Opt-in Level 1 automation: never modify disk unless explicitly enabled.
+    if [[ "${AUTO_CLEAN_EXPIRED_REPORTS:-false}" == "true" ]]; then
+        section "Automatic Level 1 Report Retention Cleanup"
+        if ! bash "$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" \
+            clean-reports --auto; then
+            warning "Automatic report retention cleanup failed."
+        fi
+    fi
 }
 
 # ------------------------------------------------------------

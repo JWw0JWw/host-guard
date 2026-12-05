@@ -549,6 +549,67 @@ def render_investigate(argv: List[str]) -> int:
     return 0
 
 
+def get_remediation(argv: List[str]) -> int:
+    """Emit remediation metadata as tab-separated key/value lines."""
+
+    catalog_path = DEFAULT_CATALOG_PATH
+    finding_id = ""
+
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg in ("--catalog", "-c"):
+            if index + 1 >= len(argv):
+                print("ERROR: --catalog requires a path", file=sys.stderr)
+                return 2
+            catalog_path = Path(argv[index + 1])
+            index += 2
+            continue
+        if not finding_id:
+            finding_id = arg
+        index += 1
+
+    if not finding_id:
+        print(
+            "Usage: findings_engine.py get-remediation FINDING_ID [--catalog PATH]",
+            file=sys.stderr,
+        )
+        return 2
+
+    if not catalog_path.is_file():
+        print(f"[FAIL] Diagnostic catalog not found: {catalog_path}", file=sys.stderr)
+        return 1
+
+    entry = load_catalog(catalog_path).get(finding_id)
+    if not entry:
+        print(f"[FAIL] Unknown Finding ID: {finding_id}", file=sys.stderr)
+        return 1
+
+    remediation = entry.get("remediation")
+    if not remediation:
+        print(f"[FAIL] No remediation defined for: {finding_id}", file=sys.stderr)
+        return 1
+
+    level = remediation_level(remediation)
+    fields = [
+        ("level", str(level)),
+        ("description", remediation.get("description", "")),
+        ("command", remediation.get("command") or ""),
+        ("guidance", remediation.get("guidance") or ""),
+        (
+            "requires_confirm",
+            "true" if remediation.get("requires_confirm") else "false",
+        ),
+        ("dry_run", remediation.get("dry_run") or ""),
+        ("verify", remediation.get("verify") or ""),
+    ]
+
+    for key, value in fields:
+        print(f"{key}\t{value}")
+
+    return 0
+
+
 def validate_catalog(catalog_path: Path) -> int:
     if not catalog_path.is_file():
         print(f"ERROR: Catalog not found at {catalog_path}", file=sys.stderr)
@@ -695,7 +756,7 @@ def main() -> int:
 
     if not cli_args:
         print(
-            "Usage: findings_engine.py (render-module | render-overview | render-investigate | validate-catalog) ...",
+            "Usage: findings_engine.py (render-module | render-overview | render-investigate | get-remediation | validate-catalog) ...",
             file=sys.stderr,
         )
         return 2
@@ -732,6 +793,9 @@ def main() -> int:
 
     if command == "render-investigate":
         return render_investigate(cli_args)
+
+    if command == "get-remediation":
+        return get_remediation(cli_args)
 
     if command == "list-finding-ids":
         cat_path = Path(cli_args.pop(0)) if cli_args else DEFAULT_CATALOG_PATH

@@ -377,6 +377,57 @@ PY
     rm -f -- "$bad_level" "$bad_l4_catalog"
 }
 
+test_maintenance_remediation_loop() {
+    section "7. Maintenance Detect -> Resolve -> Verify Loop"
+
+    local actions="$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh"
+    local engine_out
+
+    engine_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" get-remediation \
+        SYSMAINT_EXPIRED_REPORTS --catalog "$SYSMAINT_CATALOG_FILE" 2>&1 || true)
+    if [[ "$engine_out" == *$'level\t1'* \
+        && "$engine_out" == *$'verify\t'* \
+        && "$engine_out" == *$'requires_confirm\tfalse'* ]]; then
+        record_pass "get-remediation exposes catalog level, confirmation, and verify fields"
+    else
+        record_fail "get-remediation output incomplete: $engine_out"
+    fi
+
+    if (source "$actions"; remediation_gate SYSMAINT_RO_MOUNT_DETECTED false 0) \
+        >/dev/null 2>&1; then
+        record_fail "Level 4 action was not refused"
+    else
+        record_pass "Level 4 action refused (manual guidance only)"
+    fi
+
+    if (source "$actions"; remediation_gate SYSMAINT_SERVICE_FAILURE true 0) \
+        >/dev/null 2>&1; then
+        record_fail "--auto accepted for Level 3 remediation"
+    else
+        record_pass "--auto refused for Level 3 remediation"
+    fi
+
+    if (source "$actions"; remediation_gate SYSMAINT_EXPIRED_REPORTS true 0) \
+        >/dev/null 2>&1; then
+        record_pass "Level 1 remediation permits non-interactive --auto"
+    else
+        record_fail "Level 1 remediation rejected --auto"
+    fi
+
+    if (source "$actions"; load_remediation SYSMAINT_JOURNAL_SIZE_LARGE \
+        && [[ -n "${REMEDIATION[verify]}" ]]); then
+        record_pass "maintenance_actions reads catalog verification steps"
+    else
+        record_fail "maintenance_actions could not read catalog verification steps"
+    fi
+
+    if (source "$actions"; [[ "$AUTO_CLEAN_EXPIRED_REPORTS" == "false" ]]); then
+        record_pass "AUTO_CLEAN_EXPIRED_REPORTS defaults to false"
+    else
+        record_fail "AUTO_CLEAN_EXPIRED_REPORTS default is not false"
+    fi
+}
+
 # ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
@@ -388,6 +439,7 @@ test_catalog_integrity
 test_findings_engine_pipeline
 test_record_finding_contract
 test_remediation_tiers
+test_maintenance_remediation_loop
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

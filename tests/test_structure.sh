@@ -163,6 +163,26 @@ else
     pass "Extra action arguments rejected safely"
 fi
 
+if bash "$ROOT/modules/maintenance/maintenance_actions.sh" clean-reports --bogus >/dev/null 2>&1; then
+    fail "Unknown clean-reports option rejected"
+else
+    pass "Unknown clean-reports option rejected"
+fi
+
+# Opt-in Level 1 automation must stay disabled by default.
+if grep -q '^AUTO_CLEAN_EXPIRED_REPORTS=false$' "$ROOT/config/settings.conf"; then
+    pass "AUTO_CLEAN_EXPIRED_REPORTS defaults to false"
+else
+    fail "AUTO_CLEAN_EXPIRED_REPORTS default is not false"
+fi
+
+# Maintenance actions must read tier/verify metadata from the catalog engine.
+if python3 "$ROOT/lib/findings_engine.py" get-remediation SYSMAINT_EXPIRED_REPORTS >/dev/null 2>&1; then
+    pass "Findings engine exposes catalog remediation metadata"
+else
+    fail "Findings engine get-remediation unavailable"
+fi
+
 if bash "$ROOT/modules/diagnostics/diagnostics.sh" --help >/dev/null 2>&1; then
     pass "Diagnostics help executes"
 else
