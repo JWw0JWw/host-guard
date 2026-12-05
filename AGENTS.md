@@ -1,7 +1,7 @@
 # AGENTS.md — SystemMaintenance (`sysmaint`) Engineering Guide
 
 - **Tech Stack:** Python 3 (standard library + '.venv')
-- **Python Environment:** Always use '.venv/bin/python' and '.venv/bin/pip' for running scripts, tests, and installing packages. Never install packages globally.
+
 
 ## Workflow Rules for All AI Agents
 1. **Start of Session:** Always read `PROGRESS.md` and run `git status` before making any edits.
