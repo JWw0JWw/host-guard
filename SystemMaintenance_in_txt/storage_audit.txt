@@ -22,6 +22,8 @@ fi
 
 LARGE_FILE_SIZE="${LARGE_FILE_SIZE:-+500M}"
 OLD_DOWNLOAD_DAYS="${OLD_DOWNLOAD_DAYS:-180}"
+# Additional colon-separated glob patterns excluded from the large-file scan.
+LARGE_FILE_EXCLUDE_PATHS="${LARGE_FILE_EXCLUDE_PATHS:-}"
 
 init_findings "storage"
 
@@ -47,13 +49,32 @@ check_home_top_dirs() {
 # Large files in $HOME
 # ------------------------------------------------------------
 
+# Built-in $HOME/.cache/* plus the configured LARGE_FILE_EXCLUDE_PATHS.
+large_file_exclusions() {
+    printf '%s\n' "$HOME/.cache/*"
+
+    if [[ -z "$LARGE_FILE_EXCLUDE_PATHS" ]]; then
+        return 0
+    fi
+
+    printf '%s\n' "$LARGE_FILE_EXCLUDE_PATHS" | tr ':' '\n' | sed '/^$/d'
+}
+
 check_large_files() {
     section "Large Files in $HOME (${LARGE_FILE_SIZE})"
+
+    local -a find_excludes=()
+    local pattern
+    while IFS= read -r pattern; do
+        if [[ -n "$pattern" ]]; then
+            find_excludes+=(-not -path "$pattern")
+        fi
+    done < <(large_file_exclusions)
 
     local -a large_files=()
     mapfile -t large_files < <(
         find "$HOME" -xdev -type f -size "$LARGE_FILE_SIZE" \
-            -not -path "$HOME/.cache/*" \
+            "${find_excludes[@]}" \
             -printf '%s\t%p\n' 2>/dev/null | sort -nr | head -n 20 || true
     )
 
@@ -243,12 +264,14 @@ check_mount_integrity() {
 # Main execution
 # ------------------------------------------------------------
 
-banner
-check_filesystems
-check_mount_integrity
-check_home_top_dirs
-check_large_files
-check_old_downloads
-check_duplicate_summary
+if [[ -z "${SYSMAINT_STORAGE_AUDIT_NO_AUTORUN:-}" ]]; then
+    banner
+    check_filesystems
+    check_mount_integrity
+    check_home_top_dirs
+    check_large_files
+    check_old_downloads
+    check_duplicate_summary
 
-finalize_findings
+    finalize_findings
+fi

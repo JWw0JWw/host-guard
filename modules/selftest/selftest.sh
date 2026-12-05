@@ -393,7 +393,7 @@ test_module_wiring() {
 
     local settings_config="$SYSMAINT_ROOT/config/settings.conf"
 
-    if grep -q '^BOOT_WARN_SECONDS=60$' "$settings_config"; then
+    if grep -qE '^BOOT_WARN_SECONDS=[0-9]+$' "$settings_config"; then
         record_pass "BOOT_WARN_SECONDS is defined in settings.conf"
     else
         record_fail "BOOT_WARN_SECONDS missing from settings.conf"
@@ -759,11 +759,72 @@ test_security_world_writable() {
 }
 
 # ------------------------------------------------------------
-# 13. Plain-text mirror & repository tree sync
+# 13. Benign-noise filters & stable journal sorting
+# ------------------------------------------------------------
+
+test_noise_filters() {
+    section "13. Noise Filters & Stable Sorting"
+
+    local settings_config="$SYSMAINT_ROOT/config/settings.conf"
+    local boot_script="$SYSMAINT_ROOT/modules/boot/boot_audit.sh"
+    local storage_script="$SYSMAINT_ROOT/modules/storage/storage_audit.sh"
+
+    local setting
+    for setting in IGNORED_BOOT_UNITS IGNORED_JOURNAL_REGEX LARGE_FILE_EXCLUDE_PATHS; do
+        if grep -q "^${setting}=" "$settings_config"; then
+            record_pass "${setting} is defined in settings.conf"
+        else
+            record_fail "${setting} missing from settings.conf"
+        fi
+    done
+
+    if grep -q 'LC_ALL=C sort -u' "$boot_script"; then
+        record_pass "Journal signatures sort under LC_ALL=C for comm"
+    else
+        record_fail "Journal signatures do not force LC_ALL=C sorting"
+    fi
+
+    if (
+        SYSMAINT_BOOT_AUDIT_NO_AUTORUN=1
+        SYSMAINT_STORAGE_AUDIT_NO_AUTORUN=1
+        source "$boot_script"
+        source "$storage_script"
+
+        sample_log=$'Bluetooth: hci0: SDP record\nGtkStyleContext: theme warning\nstorage: real error line'
+
+        IGNORED_JOURNAL_REGEX=""
+        [[ "$(printf '%s\n' "$sample_log" | strip_ignored_journal_noise)" == "$sample_log" ]] || exit 1
+
+        IGNORED_JOURNAL_REGEX='Bluetooth: hci[0-9]+:|GtkStyleContext'
+        [[ "$(printf '%s\n' "$sample_log" | strip_ignored_journal_noise)" == "storage: real error line" ]] || exit 2
+
+        IGNORED_BOOT_UNITS=""
+        unit_is_ignored "apport-autoreport.service" && exit 3
+
+        IGNORED_BOOT_UNITS="foo.service, apport-autoreport.service"
+        unit_is_ignored "apport-autoreport.service" || exit 4
+        unit_is_ignored "bar.service" && exit 5
+
+        LARGE_FILE_EXCLUDE_PATHS=""
+        mapfile -t exclusion_probe < <(large_file_exclusions)
+        [[ ${#exclusion_probe[@]} -eq 1 && "${exclusion_probe[0]}" == "$HOME/.cache/*" ]] || exit 6
+
+        LARGE_FILE_EXCLUDE_PATHS="$HOME/snap/*:$HOME/Desktop/backup.img"
+        mapfile -t exclusion_probe < <(large_file_exclusions)
+        [[ ${#exclusion_probe[@]} -eq 3 && "${exclusion_probe[2]}" == "$HOME/Desktop/backup.img" ]] || exit 7
+    ) >/dev/null 2>&1; then
+        record_pass "Noise filters are inert when empty and strip noise when configured"
+    else
+        record_fail "Noise filters mishandle empty or configured settings"
+    fi
+}
+
+# ------------------------------------------------------------
+# 14. Plain-text mirror & repository tree sync
 # ------------------------------------------------------------
 
 test_txt_mirror_sync() {
-    section "13. Plain-Text Mirror & Tree Sync"
+    section "14. Plain-Text Mirror & Tree Sync"
 
     local sync_script="$SYSMAINT_ROOT/scripts/sync_txt_mirror.sh"
 
@@ -803,6 +864,7 @@ test_phase7_posture
 test_phase8_backup_test_restore
 test_phase8_duplicate_tiers
 test_security_world_writable
+test_noise_filters
 test_txt_mirror_sync
 
 section "Self-Test Summary"

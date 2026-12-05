@@ -216,6 +216,33 @@ else
     fail "Journal WARN threshold is not wired through settings"
 fi
 
+if grep -q '^IGNORED_BOOT_UNITS=' "$ROOT/config/settings.conf" \
+    && grep -q 'IGNORED_BOOT_UNITS' "$ROOT/modules/boot/boot_audit.sh"; then
+    pass "Ignored boot units are configurable and applied by boot audit"
+else
+    fail "Ignored boot units are not wired through settings"
+fi
+
+if grep -q '^IGNORED_JOURNAL_REGEX=' "$ROOT/config/settings.conf" \
+    && grep -q 'IGNORED_JOURNAL_REGEX' "$ROOT/modules/boot/boot_audit.sh"; then
+    pass "Ignored journal noise is configurable and applied by boot audit"
+else
+    fail "Ignored journal noise is not wired through settings"
+fi
+
+if grep -q 'LC_ALL=C sort -u' "$ROOT/modules/boot/boot_audit.sh"; then
+    pass "Boot journal signatures sort under LC_ALL=C for comm"
+else
+    fail "Boot journal signatures do not force LC_ALL=C sorting"
+fi
+
+if grep -q '^LARGE_FILE_EXCLUDE_PATHS=' "$ROOT/config/settings.conf" \
+    && grep -q 'LARGE_FILE_EXCLUDE_PATHS' "$ROOT/modules/storage/storage_audit.sh"; then
+    pass "Large-file exclusions are configurable and applied by storage audit"
+else
+    fail "Large-file exclusions are not wired through settings"
+fi
+
 if grep -q 'init_findings "diagnostics"' "$ROOT/modules/diagnostics/diagnostics.sh" \
     && grep -q '^finalize_findings$' "$ROOT/modules/diagnostics/diagnostics.sh"; then
     pass "Diagnostics module participates in the unified findings engine"

@@ -27,6 +27,10 @@ if ! [[ "$JOURNAL_WARN_DISTINCT_SIGNATURES" =~ ^[0-9]+$ ]]; then
     JOURNAL_WARN_DISTINCT_SIGNATURES=8
 fi
 
+# Optional benign-noise filters. Empty values keep the historical behaviour.
+IGNORED_BOOT_UNITS="${IGNORED_BOOT_UNITS:-}"
+IGNORED_JOURNAL_REGEX="${IGNORED_JOURNAL_REGEX:-}"
+
 # Kernel fault signatures (broad match) and their categories.
 KERNEL_FAULT_RE='oom-kill|out of memory|oom_reaper|killed process|segfault|bug:|call trace|hardware error|mce:|machine check|i/o error|ext4-fs error|xfs.*(error|corrupt)|blk_update_request|buffer i/o error|failed to load firmware|acpi.*error|kernel panic|general protection|gpu hang|drm.*error'
 KERNEL_MEMORY_RE='oom-kill|out of memory|oom_reaper|killed process'
@@ -72,11 +76,59 @@ print_samples() {
     printf '%s\n' "$lines" | head -n "$limit" | sed 's/^/  /' || true
 }
 
+# Split a space-, tab- or comma-separated list into one entry per line.
+split_list() {
+    printf '%s\n' "$1" | tr ', \t' '\n\n\n' | sed '/^$/d'
+}
+
+unit_is_ignored() {
+    local unit="$1"
+
+    if [[ -z "$IGNORED_BOOT_UNITS" ]]; then
+        return 1
+    fi
+
+    split_list "$IGNORED_BOOT_UNITS" | grep -qxF -- "$unit"
+}
+
+# Strip configured harmless desktop/Bluetooth noise. An empty filter keeps
+# every line, so the historical behaviour is unchanged when unset.
+strip_ignored_journal_noise() {
+    local lines
+
+    if (( $# > 0 )); then
+        lines="$1"
+    else
+        lines=$(cat)
+    fi
+
+    if [[ -z "$lines" ]]; then
+        return 0
+    fi
+
+    if [[ -z "$IGNORED_JOURNAL_REGEX" ]]; then
+        printf '%s\n' "$lines"
+        return 0
+    fi
+
+    printf '%s\n' "$lines" | grep -viE "$IGNORED_JOURNAL_REGEX" || true
+}
+
 journal_signatures() {
     local boot_offset="$1"
+    local raw
 
-    journalctl -b "$boot_offset" -p 3 -q --no-pager -o cat 2>/dev/null |
-        grep -v '^-- ' | sed -E 's/[0-9]+/N/g' | sort -u || true
+    raw=$(journalctl -b "$boot_offset" -p 3 -q --no-pager -o cat 2>/dev/null |
+        grep -v '^-- ' || true)
+    raw=$(strip_ignored_journal_noise "$raw")
+
+    if [[ -z "$raw" ]]; then
+        return 0
+    fi
+
+    # Force a single collation order: comm -12 warns (and misbehaves) when
+    # its inputs are not byte-order sorted.
+    printf '%s\n' "$raw" | sed -E 's/[0-9]+/N/g' | LC_ALL=C sort -u || true
 }
 
 # ------------------------------------------------------------
@@ -238,6 +290,7 @@ check_boot_journal() {
         grep -viE '\.mount' || true)
     generic_lines=$(printf '%s\n' "$nonkernel" |
         grep -viE 'failed to mount|mounting .* failed|dependency failed for|fstab|emergency mode|dracut.*(error|failed)|fsck.*(error|failed)|failed to start|start request repeated too quickly|entered failed state' || true)
+    generic_lines=$(strip_ignored_journal_noise "$generic_lines")
 
     local category_count=0
 
@@ -256,6 +309,7 @@ check_boot_journal() {
         local -a failed_units=()
         local -a mentioned_units=()
         local -a transient_units=()
+        local -a ignored_units=()
 
         mapfile -t failed_units < <(
             systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}'
@@ -268,10 +322,20 @@ check_boot_journal() {
 
         local unit
         for unit in "${mentioned_units[@]}"; do
-            if ! printf '%s\n' "${failed_units[@]}" | grep -qxF "$unit"; then
+            if printf '%s\n' "${failed_units[@]}" | grep -qxF "$unit"; then
+                continue
+            fi
+
+            if unit_is_ignored "$unit"; then
+                ignored_units+=("$unit")
+            else
                 transient_units+=("$unit")
             fi
         done
+
+        if (( ${#ignored_units[@]} > 0 )); then
+            info "Ignoring configured transient boot unit(s): ${ignored_units[*]}"
+        fi
 
         if (( ${#transient_units[@]} > 0 )); then
             warning "Boot-time unit start failures not currently failed: ${#transient_units[@]}"
@@ -281,7 +345,7 @@ check_boot_journal() {
                 "journalctl -p 3 -b recorded start failures for ${transient_units[*]}" ""
             ((category_count += 1))
         elif (( ${#mentioned_units[@]} > 0 )); then
-            info "Boot-time unit failures (${mentioned_units[*]}) are already reported by the failed-unit check; not duplicating."
+            info "Boot-time unit failures (${mentioned_units[*]}) are already reported by the failed-unit check or ignored via IGNORED_BOOT_UNITS; not duplicating."
         else
             local unit_count
             unit_count=$(count_lines "$unit_lines")
@@ -391,10 +455,12 @@ check_crash_dumps() {
 # Main execution
 # ------------------------------------------------------------
 
-banner
-check_boot_timing
-check_kernel_health
-check_boot_journal
-check_crash_dumps
+if [[ -z "${SYSMAINT_BOOT_AUDIT_NO_AUTORUN:-}" ]]; then
+    banner
+    check_boot_timing
+    check_kernel_health
+    check_boot_journal
+    check_crash_dumps
 
-finalize_findings
+    finalize_findings
+fi

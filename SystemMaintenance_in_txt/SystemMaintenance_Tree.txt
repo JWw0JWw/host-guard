@@ -27,6 +27,7 @@
 │   ├── selftest.txt
 │   ├── settings.txt
 │   ├── storage_audit.txt
+│   ├── sync_txt_mirror.txt
 │   ├── sysmaint.txt
 │   └── test_structure.txt
 ├── backups/
@@ -78,4 +79,4 @@
 └── tests/
     └── test_structure.sh
 
-23 directories, 55 files
+23 directories, 56 files

@@ -2,7 +2,7 @@
 
 **Current Version:** `0.5.0`  
 **Last Updated:** 2026-12-05  
-**Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, Catalog-Driven Remediation, Network Exposure & Security Posture Checks, World-Writable Sensitive-Path Scanning, Backup Test-Restore & Duplicate Tiers, Self-Test, and the automatic plain-text mirror/repository-tree checkpoint sync are operational and passing all checks.
+**Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, Catalog-Driven Remediation, Network Exposure & Security Posture Checks, World-Writable Sensitive-Path Scanning, Boot-Journal Noise Filters & Stable Sorting, Backup Test-Restore & Duplicate Tiers, Self-Test, and the automatic plain-text mirror/repository-tree checkpoint sync are operational and passing all checks.
 
 ---
 
@@ -66,9 +66,11 @@
 
 12. [x] **Checkpoint Automation — Plain-Text Mirror & Tree Sync (COMPLETE 2026-12-05):** New `scripts/sync_txt_mirror.sh` mirrors every tracked `.sh`/`.py`/`.json`/`.conf`/`.md` file plus the `sysmaint` entrypoint into `SystemMaintenance_in_txt/` as `.txt` files (basename-stem naming with duplicate-stem rejection), prunes stale mirrors, and regenerates `docs/SystemMaintenance_Tree.txt` plus its mirror copy from `git ls-files` with the empty runtime directories and the trailing directory/file summary. Volatile runtime artifacts (`snapshots/`, `reports/`, `logs/`, `backups/`, notably `snapshots/baseline_history.json`) are excluded, so ordinary audit runs cannot cause mirror drift; the previously committed but stale `baseline_history.txt` mirror was pruned. `--check` reports drift without writing, and `AGENTS.md` now requires the sync as part of every checkpoint or session end. Verified: `sync_txt_mirror.sh --check` exit 0; `validate-catalog` 95; `selftest` 87/87; `test_structure.sh` 128/128.
 
+13. [x] **Noise-Filter Integration & `comm` Sorting Fix (COMPLETE 2026-12-05):** `boot_audit.sh` normalizes journal signatures with `LC_ALL=C sort -u`, so `comm -12` no longer emits `file 1 is not in sorted order`. Three new settings are wired through the audits: `IGNORED_BOOT_UNITS` (space/comma-separated transient boot units skipped before `SYSMAINT_BOOT_UNIT_FAILURES`), `IGNORED_JOURNAL_REGEX` (extended regex stripping benign desktop/Bluetooth noise before `SYSMAINT_JOURNAL_ERRORS` and `SYSMAINT_JOURNAL_RECURRING_ERRORS`) and `LARGE_FILE_EXCLUDE_PATHS` (colon-separated globs added to the built-in `$HOME/.cache/*` exclusion in `check_large_files`). Empty values keep the previous behaviour exactly, filtered-to-zero categories still emit their existing PASS findings, and all checks stay read-only. Both modules gained `SYSMAINT_*_NO_AUTORUN` guards so `selftest` can exercise `unit_is_ignored`, `strip_ignored_journal_noise` and `large_file_exclusions` without running the audits. Verified: validate-catalog 95; selftest 92/92 (new section 13); test_structure 132/132; `sync_txt_mirror.sh --check` exit 0; a live `sysmaint overview` with no `comm:` stderr lines and no Bluetooth/Gtk/Hands-Free journal noise.
+
 ### Exact Next Step
 
-Phase 8 and the Phase 7 close-out (world-writable sensitive-path scan plus documentation/mirror refresh) are complete, and the plain-text mirror plus repository tree now refresh automatically through `scripts/sync_txt_mirror.sh` at every checkpoint. Phase 9 (hardware/thermal audits) remains **deferred** by the standing user directive, and no approved-roadmap items are open. Await user direction before starting Phase 9.
+Phase 8 and the Phase 7 close-out (world-writable sensitive-path scan plus documentation/mirror refresh) are complete, and the plain-text mirror plus repository tree now refresh automatically through `scripts/sync_txt_mirror.sh` at every checkpoint. Phase 9 (hardware/thermal audits) remains **deferred** by the standing user directive, and no approved-roadmap items are open. The latest refinement (benign-noise filters, `LC_ALL=C` journal sorting, and optional `LARGE_FILE_EXCLUDE_PATHS`) is complete and verified. Await user direction before starting Phase 9.
 
 ---
 
