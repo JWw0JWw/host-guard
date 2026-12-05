@@ -4,10 +4,12 @@
 # SYSMAINT - Boot, Kernel & System Failure Audit Module
 # File: modules/boot/boot_audit.sh
 # Version: 0.5.0
-# Read-only analysis of boot timing, kernel faults, and crashes
+# Read-only analysis of boot timing, categorized kernel faults,
+# categorized boot-journal errors, and crashes.
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
@@ -20,8 +22,62 @@ if [[ -f "$SYSMAINT_CONFIG" ]]; then
 fi
 
 BOOT_WARN_SECONDS="${BOOT_WARN_SECONDS:-60}"
+JOURNAL_WARN_DISTINCT_SIGNATURES="${JOURNAL_WARN_DISTINCT_SIGNATURES:-8}"
+if ! [[ "$JOURNAL_WARN_DISTINCT_SIGNATURES" =~ ^[0-9]+$ ]]; then
+    JOURNAL_WARN_DISTINCT_SIGNATURES=8
+fi
+
+# Kernel fault signatures (broad match) and their categories.
+KERNEL_FAULT_RE='oom-kill|out of memory|oom_reaper|killed process|segfault|bug:|call trace|hardware error|mce:|machine check|i/o error|ext4-fs error|xfs.*(error|corrupt)|blk_update_request|buffer i/o error|failed to load firmware|acpi.*error|kernel panic|general protection|gpu hang|drm.*error'
+KERNEL_MEMORY_RE='oom-kill|out of memory|oom_reaper|killed process'
+KERNEL_STORAGE_RE='i/o error|ext4-fs error|xfs.*(error|corrupt)|blk_update_request|buffer i/o error|medium error|nvme.*(error|timeout)|ata[0-9]+.*(error|failed)'
+KERNEL_HARDWARE_RE='hardware error|mce:|machine check|acpi.*error|failed to load firmware|thermal.*(critical|throttl)|gpu hang|drm.*error|i915.*(error|failed|timeout)|amdgpu.*(error|failed|timeout)|nvrm.*(error|failed)'
 
 init_findings "boot"
+
+# ------------------------------------------------------------
+# Helpers
+# ------------------------------------------------------------
+
+select_lines() {
+    local lines="$1"
+    local regex="$2"
+
+    if [[ -z "$lines" ]]; then
+        return 0
+    fi
+
+    printf '%s\n' "$lines" | grep -iE "$regex" || true
+}
+
+count_lines() {
+    local lines="$1"
+
+    if [[ -z "$lines" ]]; then
+        printf '0'
+        return
+    fi
+
+    printf '%s\n' "$lines" | wc -l
+}
+
+print_samples() {
+    local lines="$1"
+    local limit="${2:-5}"
+
+    if [[ -z "$lines" ]]; then
+        return 0
+    fi
+
+    printf '%s\n' "$lines" | head -n "$limit" | sed 's/^/  /' || true
+}
+
+journal_signatures() {
+    local boot_offset="$1"
+
+    journalctl -b "$boot_offset" -p 3 -q --no-pager -o cat 2>/dev/null |
+        grep -v '^-- ' | sed -E 's/[0-9]+/N/g' | sort -u || true
+}
 
 # ------------------------------------------------------------
 # Boot duration & slow startup units
@@ -60,7 +116,7 @@ PY
     if [[ -n "$total_sec" ]]; then
         if awk -v t="$total_sec" -v w="$BOOT_WARN_SECONDS" 'BEGIN { exit !(t > w) }'; then
             notice "Total boot duration (${total_sec}s) exceeded ${BOOT_WARN_SECONDS}s threshold."
-            systemd-analyze blame 2>/dev/null | head -n 5 | sed 's/^/  /'
+            systemd-analyze blame 2>/dev/null | head -n 5 | sed 's/^/  /' || true
             record_finding "NOTICE" "SYSMAINT_BOOT_TIME_SLOW" \
                 "Total system boot duration (${total_sec}s) exceeded ${BOOT_WARN_SECONDS}s" \
                 "$analyze_line" ""
@@ -73,35 +129,228 @@ PY
 }
 
 # ------------------------------------------------------------
-# Kernel fault, OOM & hardware error analysis
+# Kernel fault, OOM, storage & hardware error categorization
 # ------------------------------------------------------------
 
 check_kernel_health() {
-    section "Kernel Ring Buffer & Fault Signatures"
+    section "Kernel Ring Buffer & Fault Categorization"
 
     if ! command_exists journalctl; then
         info "journalctl unavailable; skipping kernel log check."
         return
     fi
 
-    local kern_errs
-    kern_errs=$(journalctl -k -b --no-pager -q 2>/dev/null | grep -i -E 'oom-kill|out of memory|segfault|bug:|call trace|hardware error|mce:|i/o error|ext4-fs error' || true)
+    local kernel_all
+    kernel_all=$(journalctl -k -b --no-pager -q 2>/dev/null |
+        grep -iE "$KERNEL_FAULT_RE" || true)
 
-    local err_lines=0
-    if [[ -n "$kern_errs" ]]; then
-        err_lines=$(printf '%s\n' "$kern_errs" | wc -l)
+    local mem_lines storage_lines hardware_lines other_lines
+    mem_lines=$(select_lines "$kernel_all" "$KERNEL_MEMORY_RE")
+    storage_lines=$(select_lines "$kernel_all" "$KERNEL_STORAGE_RE")
+    hardware_lines=$(select_lines "$kernel_all" "$KERNEL_HARDWARE_RE")
+    other_lines=$(printf '%s\n' "$kernel_all" |
+        grep -viE "$KERNEL_MEMORY_RE|$KERNEL_STORAGE_RE|$KERNEL_HARDWARE_RE" || true)
+
+    local category_count=0
+
+    if [[ -n "$mem_lines" ]]; then
+        local mem_count
+        mem_count=$(count_lines "$mem_lines")
+        warning "Kernel memory-pressure / OOM events: ${mem_count}"
+        print_samples "$mem_lines"
+        record_finding "WARN" "SYSMAINT_KERNEL_MEMORY_PRESSURE" \
+            "Kernel logged ${mem_count} OOM or memory-pressure line(s) during this boot" \
+            "journalctl -k -b matched ${mem_count} memory-pressure line(s)" ""
+        ((category_count += 1))
     fi
 
-    if (( err_lines > 0 )); then
-        warning "Detected ${err_lines} kernel fault/error signature(s) in current boot:"
-        printf '%s\n' "$kern_errs" | head -n 10 | sed 's/^/  /'
+    if [[ -n "$storage_lines" ]]; then
+        local storage_count storage_severity="WARN"
+        storage_count=$(count_lines "$storage_lines")
+        if printf '%s\n' "$storage_lines" |
+            grep -qiE 'ext4-fs error|xfs.*corrupt|filesystem.*corrupt'
+        then
+            storage_severity="CRITICAL"
+        fi
+        warning "Kernel storage / filesystem errors: ${storage_count}"
+        print_samples "$storage_lines"
+        record_finding "$storage_severity" "SYSMAINT_KERNEL_STORAGE_ERRORS" \
+            "Kernel logged ${storage_count} storage or filesystem error line(s)" \
+            "journalctl -k -b matched ${storage_count} storage line(s)" ""
+        ((category_count += 1))
+    fi
+
+    if [[ -n "$hardware_lines" ]]; then
+        local hardware_count
+        hardware_count=$(count_lines "$hardware_lines")
+        warning "Kernel hardware / firmware / driver errors: ${hardware_count}"
+        print_samples "$hardware_lines"
+        record_finding "WARN" "SYSMAINT_KERNEL_HARDWARE_ERRORS" \
+            "Kernel logged ${hardware_count} hardware, firmware, or driver error line(s)" \
+            "journalctl -k -b matched ${hardware_count} hardware/driver line(s)" ""
+        ((category_count += 1))
+    fi
+
+    if [[ -n "$other_lines" ]]; then
+        local other_count
+        other_count=$(count_lines "$other_lines")
+        warning "Other kernel fault signatures (oops/panic/segfault): ${other_count}"
+        print_samples "$other_lines"
         record_finding "WARN" "SYSMAINT_KERNEL_ERRORS" \
-            "Detected ${err_lines} kernel fault, OOM, or I/O error signature(s)" \
-            "journalctl -k -b matched ${err_lines} fault lines" ""
-    else
-        success "No kernel oops, OOM, or critical hardware/I/O signatures in current boot."
+            "Kernel logged ${other_count} uncategorized fault line(s)" \
+            "journalctl -k -b matched ${other_count} other fault line(s)" ""
+        ((category_count += 1))
+    fi
+
+    if (( category_count == 0 )); then
+        success "No kernel oops, OOM, storage, or hardware error signatures in current boot."
         record_finding "PASS" "SYSMAINT_KERNEL_HEALTH_OK" \
             "No kernel oops, panic, or OOM events detected in current boot" "" ""
+    fi
+}
+
+# ------------------------------------------------------------
+# Categorized boot-journal error analysis
+# ------------------------------------------------------------
+
+check_boot_journal() {
+    section "Boot Journal Error Categories"
+
+    if ! command_exists journalctl; then
+        info "journalctl unavailable; skipping boot journal check."
+        return
+    fi
+
+    local journal_all nonkernel
+    # journalctl emits "-- No entries --" (and similar hints) on empty
+    # selections; never count those as errors.
+    journal_all=$(journalctl -p 3 -b --no-pager -q 2>/dev/null |
+        grep -v '^-- ' || true)
+
+    # Kernel messages are classified by check_kernel_health().
+    nonkernel=$(printf '%s\n' "$journal_all" | grep -v ' kernel: ' || true)
+
+    local mount_lines unit_lines generic_lines
+    mount_lines=$(select_lines "$nonkernel" \
+        'failed to mount|mounting .* failed|dependency failed for .*\.mount|fstab|emergency mode|dracut.*(error|failed)|fsck.*(error|failed)')
+    unit_lines=$(printf '%s\n' "$nonkernel" |
+        grep -iE 'failed to start|start request repeated too quickly|entered failed state|dependency failed for' |
+        grep -viE '\.mount' || true)
+    generic_lines=$(printf '%s\n' "$nonkernel" |
+        grep -viE 'failed to mount|mounting .* failed|dependency failed for|fstab|emergency mode|dracut.*(error|failed)|fsck.*(error|failed)|failed to start|start request repeated too quickly|entered failed state' || true)
+
+    local category_count=0
+
+    if [[ -n "$mount_lines" ]]; then
+        local mount_count
+        mount_count=$(count_lines "$mount_lines")
+        warning "Boot-time mount / filesystem-check errors: ${mount_count}"
+        print_samples "$mount_lines"
+        record_finding "WARN" "SYSMAINT_BOOT_MOUNT_ERRORS" \
+            "Boot journal logged ${mount_count} mount or filesystem-check error line(s)" \
+            "journalctl -p 3 -b matched ${mount_count} mount line(s)" ""
+        ((category_count += 1))
+    fi
+
+    if [[ -n "$unit_lines" ]]; then
+        local -a failed_units=()
+        local -a mentioned_units=()
+        local -a transient_units=()
+
+        mapfile -t failed_units < <(
+            systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}'
+        )
+        mapfile -t mentioned_units < <(
+            printf '%s\n' "$unit_lines" |
+                grep -oE '[A-Za-z0-9_.@-]+\.(service|socket|timer|target|path|mount)' |
+                sort -u || true
+        )
+
+        local unit
+        for unit in "${mentioned_units[@]}"; do
+            if ! printf '%s\n' "${failed_units[@]}" | grep -qxF "$unit"; then
+                transient_units+=("$unit")
+            fi
+        done
+
+        if (( ${#transient_units[@]} > 0 )); then
+            warning "Boot-time unit start failures not currently failed: ${#transient_units[@]}"
+            printf '  %s\n' "${transient_units[@]}"
+            record_finding "WARN" "SYSMAINT_BOOT_UNIT_FAILURES" \
+                "Systemd units failed to start during boot: ${transient_units[*]}" \
+                "journalctl -p 3 -b recorded start failures for ${transient_units[*]}" ""
+            ((category_count += 1))
+        elif (( ${#mentioned_units[@]} > 0 )); then
+            info "Boot-time unit failures (${mentioned_units[*]}) are already reported by the failed-unit check; not duplicating."
+        else
+            local unit_count
+            unit_count=$(count_lines "$unit_lines")
+            warning "Boot journal contains ${unit_count} unit start/dependency failure line(s)."
+            print_samples "$unit_lines"
+            record_finding "WARN" "SYSMAINT_BOOT_UNIT_FAILURES" \
+                "Boot journal logged ${unit_count} unit start or dependency failure line(s)" \
+                "journalctl -p 3 -b matched ${unit_count} unit-failure line(s)" ""
+            ((category_count += 1))
+        fi
+    fi
+
+    if [[ -n "$generic_lines" ]]; then
+        local generic_count generic_distinct generic_severity="NOTICE"
+        generic_count=$(count_lines "$generic_lines")
+        generic_distinct=$(printf '%s\n' "$generic_lines" |
+            sed -E 's/[0-9]+/N/g' | sort -u | wc -l)
+
+        # A few repeated benign messages are informational; WARN is reserved
+        # for a broad set of distinct error signatures.
+        if (( generic_distinct >= JOURNAL_WARN_DISTINCT_SIGNATURES )); then
+            generic_severity="WARN"
+        fi
+
+        if [[ "$generic_severity" == "WARN" ]]; then
+            warning "Other error-priority journal entries: ${generic_count} line(s), ${generic_distinct} distinct signature(s) (threshold ${JOURNAL_WARN_DISTINCT_SIGNATURES})"
+        else
+            notice "Other error-priority journal entries: ${generic_count} line(s), ${generic_distinct} distinct signature(s) (below WARN threshold ${JOURNAL_WARN_DISTINCT_SIGNATURES})"
+        fi
+        printf '%s\n' "$generic_lines" |
+            sed -E 's/^[A-Z][a-z]{2} [ 0-9]{2} [0-9:]+ [^ ]+ [^:]*: //' |
+            sed -E 's/[0-9]+/N/g' |
+            sort | uniq -c | sort -rn | head -n 3 |
+            sed 's/^/  /' || true
+        record_finding "$generic_severity" "SYSMAINT_JOURNAL_ERRORS" \
+            "Boot journal has ${generic_count} uncategorized error-priority line(s) across ${generic_distinct} signature(s)" \
+            "journalctl -p 3 -b after category filtering" ""
+        ((category_count += 1))
+    fi
+
+    # Recurrence across boots: normalized messages present in both the
+    # current and the previous boot. Informational (NOTICE), not duplicated
+    # into the categories above.
+    if journalctl -b -1 -q --no-pager -o cat >/dev/null 2>&1; then
+        local current_sigs previous_sigs recurring recurring_count
+        current_sigs=$(journal_signatures 0)
+        previous_sigs=$(journal_signatures -1)
+
+        if [[ -n "$current_sigs" && -n "$previous_sigs" ]]; then
+            recurring=$(comm -12 \
+                <(printf '%s\n' "$current_sigs") \
+                <(printf '%s\n' "$previous_sigs") |
+                grep -v '^$' || true)
+            recurring_count=$(count_lines "$recurring")
+
+            if (( recurring_count > 0 )); then
+                notice "${recurring_count} error signature(s) recurred from the previous boot:"
+                printf '%s\n' "$recurring" | head -n 3 | cut -c1-120 | sed 's/^/  /' || true
+                record_finding "NOTICE" "SYSMAINT_JOURNAL_RECURRING_ERRORS" \
+                    "${recurring_count} error signature(s) recurred from the previous boot" \
+                    "journalctl -b -1 -p 3 comparison matched ${recurring_count} signature(s)" ""
+            fi
+        fi
+    fi
+
+    if (( category_count == 0 )); then
+        success "No categorized error-priority journal entries in current boot."
+        record_finding "PASS" "SYSMAINT_JOURNAL_ERRORS_NONE" \
+            "No categorized error-priority journal entries in current boot" "" ""
     fi
 }
 
@@ -145,6 +394,7 @@ check_crash_dumps() {
 banner
 check_boot_timing
 check_kernel_health
+check_boot_journal
 check_crash_dumps
 
 finalize_findings

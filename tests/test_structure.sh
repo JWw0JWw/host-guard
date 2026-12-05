@@ -183,6 +183,42 @@ else
     fail "Findings engine get-remediation unavailable"
 fi
 
+# Boot audit categorization guards.
+if grep -q '^set -o pipefail$' "$ROOT/modules/boot/boot_audit.sh"; then
+    pass "Boot audit enables pipefail"
+else
+    fail "Boot audit does not enable pipefail"
+fi
+
+if grep -q "grep -v '\^-- '" "$ROOT/modules/boot/boot_audit.sh"; then
+    pass "Boot audit ignores journalctl -- No entries -- hints"
+else
+    fail "Boot audit does not filter journalctl hint lines"
+fi
+
+if grep -q 'SYSMAINT_JOURNAL_ERRORS' "$ROOT/modules/health/health_check.sh"; then
+    fail "Health module duplicates boot journal categorization"
+else
+    pass "Health module leaves journal categorization to boot audit"
+fi
+
+if grep -q '^JOURNAL_WARN_DISTINCT_SIGNATURES=8$' "$ROOT/config/settings.conf" \
+    && grep -q 'JOURNAL_WARN_DISTINCT_SIGNATURES' "$ROOT/modules/boot/boot_audit.sh"; then
+    pass "Journal WARN threshold is configurable and used by boot audit"
+else
+    fail "Journal WARN threshold is not wired through settings"
+fi
+
+for finding in SYSMAINT_KERNEL_MEMORY_PRESSURE SYSMAINT_KERNEL_STORAGE_ERRORS \
+    SYSMAINT_KERNEL_HARDWARE_ERRORS SYSMAINT_BOOT_MOUNT_ERRORS \
+    SYSMAINT_BOOT_UNIT_FAILURES SYSMAINT_JOURNAL_RECURRING_ERRORS; do
+    if grep -q "\"$finding\"" "$ROOT/config/diagnostic_catalog.json"; then
+        pass "Catalog registers $finding"
+    else
+        fail "Catalog missing $finding"
+    fi
+done
+
 if bash "$ROOT/modules/diagnostics/diagnostics.sh" --help >/dev/null 2>&1; then
     pass "Diagnostics help executes"
 else

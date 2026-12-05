@@ -214,8 +214,8 @@
     "SYSMAINT_JOURNAL_ERRORS": {
       "category": "logs",
       "default_severity": "WARN",
-      "title": "Error-priority entries recorded in current boot journal",
-      "significance": "System services, drivers, or kernel subsystems logged errors during this boot.",
+      "title": "Uncategorized error-priority journal entries in current boot",
+      "significance": "Error-priority messages not matched to mount, unit-start, kernel, or hardware categories remain. Distinct signatures below JOURNAL_WARN_DISTINCT_SIGNATURES are reported as NOTICE; at or above that threshold the finding is WARN.",
       "diagnostics": [
         "journalctl -p 3 -b --no-pager -n 50",
         "journalctl -p 3 -b --no-pager -o short-monotonic | awk '{print $2}' | sort | uniq -c | sort -nr"
@@ -626,12 +626,121 @@
     "SYSMAINT_KERNEL_ERRORS": {
       "category": "boot",
       "default_severity": "WARN",
-      "title": "Kernel fault, OOM, or hardware error messages found in boot log",
-      "significance": "The kernel logged severe driver, memory, or hardware error events during this boot.",
+      "title": "Unclassified kernel fault signatures found in boot log",
+      "significance": "The kernel logged oops, panic, segfault, or call-trace events that do not match the memory, storage, or hardware categories.",
       "diagnostics": [
         "journalctl -k -b -p err --no-pager -n 40",
-        "journalctl -k -b --no-pager | grep -i -E 'oom|out of memory|segfault|bug:|call trace|hardware error' | tail -n 30"
+        "journalctl -k -b --no-pager | grep -i -E 'bug:|call trace|kernel panic|general protection|segfault' | tail -n 30"
       ]
+    },
+    "SYSMAINT_KERNEL_MEMORY_PRESSURE": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Kernel reported OOM or memory-pressure events",
+      "significance": "The kernel killed processes or hit memory pressure during this boot, which can destabilize services and indicate a workload or leak problem.",
+      "diagnostics": [
+        "journalctl -k -b -p 3 | grep -iE 'oom-kill|out of memory|oom_reaper|killed process'",
+        "ps -eo pid,user,rss,%mem,comm --sort=-rss | head -n 15"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Identify the processes consuming memory and address the workload, unit limits, or leak instead of dropping caches or auto-killing processes. A controlled reboot is safer than blind reclamation.",
+        "description": "Manual memory-pressure investigation",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -k -b -p 3 | grep -ciE 'oom-kill|out of memory|killed process'"
+      }
+    },
+    "SYSMAINT_KERNEL_STORAGE_ERRORS": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Kernel reported storage I/O or filesystem errors",
+      "significance": "Disk, NVMe, ATA, or filesystem errors can indicate failing hardware or corruption and may cause read-only remounts or data loss.",
+      "diagnostics": [
+        "journalctl -k -b -p 3 | grep -iE 'i/o error|ext4-fs error|xfs|blk_update_request|medium error'",
+        "findmnt -lo source,target,fstype,options"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Do not run fsck on a mounted filesystem. Back up accessible data, check SMART/NVMe health and cabling, then repair the filesystem from a rescue or unmounted environment.",
+        "description": "Manual storage and filesystem diagnosis",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -k -b -p 3 | grep -ciE 'i/o error|ext4-fs error|blk_update_request|medium error'"
+      }
+    },
+    "SYSMAINT_KERNEL_HARDWARE_ERRORS": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Kernel reported hardware, firmware, or driver errors",
+      "significance": "Machine-check events, ACPI/firmware failures, thermal throttling, or GPU/DRM errors point at hardware or driver-level faults.",
+      "diagnostics": [
+        "journalctl -k -b -p 3 | grep -iE 'hardware error|mce:|machine check|acpi.*error|failed to load firmware|drm.*error'",
+        "lspci -nnk | head -n 40"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Capture the kernel messages and correlate them with recent kernel, firmware, or driver changes. Check cooling and connections before replacing hardware; do not mask the errors with log filters.",
+        "description": "Manual hardware, firmware, and driver review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -k -b -p 3 | grep -ciE 'hardware error|mce:|machine check|acpi.*error|failed to load firmware'"
+      }
+    },
+    "SYSMAINT_BOOT_MOUNT_ERRORS": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Boot-time mount or filesystem-check failures",
+      "significance": "A configured filesystem failed to mount or fsck reported problems during boot, which can leave services running without required storage.",
+      "diagnostics": [
+        "journalctl -b -p 3 | grep -iE 'mount|fstab|fsck|emergency mode'",
+        "systemctl --failed --type=mount",
+        "findmnt --verify"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Inspect /etc/fstab and the failed unit before changing anything. Do not force-mount or repair a filesystem that may be damaged; correct the fstab entry or repair it from an unmounted environment.",
+        "description": "Manual boot mount investigation",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "systemctl --failed --type=mount --no-legend --plain | wc -l"
+      }
+    },
+    "SYSMAINT_BOOT_UNIT_FAILURES": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Systemd units failed to start during boot",
+      "significance": "Startup failures that are not currently in the failed-unit list are usually transient, but repeated failures indicate a service dependency or configuration problem.",
+      "diagnostics": [
+        "journalctl -b -p 3 | grep -iE 'failed to start|dependency failed|start request repeated'",
+        "systemctl --failed"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Inspect the unit logs and dependencies before restarting it. Do not put a crash-looping unit into an automatic restart loop; fix the underlying configuration or dependency first.",
+        "description": "Manual systemd startup failure review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "systemctl --failed --no-legend --plain | wc -l"
+      }
+    },
+    "SYSMAINT_JOURNAL_RECURRING_ERRORS": {
+      "category": "logs",
+      "default_severity": "NOTICE",
+      "title": "Error signatures recur across boots",
+      "significance": "The same error messages appear in the current and previous boot, indicating a persistent problem rather than a one-off startup race.",
+      "diagnostics": [
+        "journalctl -b -1 -p 3 --no-pager -o cat | sort | uniq -c | sort -nr | head -n 20",
+        "journalctl -b -p 3 --no-pager -o cat | sort | uniq -c | sort -nr | head -n 20"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Identify the owning service or driver for the recurring signatures and fix the source. Do not suppress the messages or mask them with journal filters.",
+        "description": "Manual recurring-error investigation",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -b -1 -p 3 --no-pager -o cat | wc -l"
+      }
     },
     "SYSMAINT_CRASH_DUMPS_NONE": {
       "category": "boot",

@@ -393,6 +393,18 @@ test_maintenance_remediation_loop() {
         record_fail "get-remediation output incomplete: $engine_out"
     fi
 
+    local verify_cmd
+    verify_cmd=$(python3 "$SYSMAINT_FINDINGS_ENGINE" get-remediation \
+        SYSMAINT_EXPIRED_REPORTS --catalog "$SYSMAINT_CATALOG_FILE" |
+        awk -F'\t' '$1 == "verify" {print $2}')
+    if [[ "$verify_cmd" == *"*.txt"* \
+        && "$verify_cmd" == *"*.csv"* \
+        && "$verify_cmd" == *'${REPORT_RETENTION_DAYS:-30}'* ]]; then
+        record_pass "Expired-report verify filters report extensions and uses configured retention"
+    else
+        record_fail "Expired-report verify does not match deletion semantics: $verify_cmd"
+    fi
+
     if (source "$actions"; remediation_gate SYSMAINT_RO_MOUNT_DETECTED false 0) \
         >/dev/null 2>&1; then
         record_fail "Level 4 action was not refused"

@@ -220,11 +220,13 @@ check_services() {
 }
 
 # ------------------------------------------------------------
-# Pending reboot & boot journal errors
+# Pending reboot
 # ------------------------------------------------------------
+# Boot-journal error categorization lives in boot_audit.sh so the
+# same journal lines are not reported twice during an overview.
 
-check_reboot_and_logs() {
-    section "Reboot Status & Boot Journal Errors"
+check_reboot_status() {
+    section "Reboot Status"
 
     if [[ -f /var/run/reboot-required ]]; then
         notice "System reboot is required to apply pending updates."
@@ -235,21 +237,6 @@ check_reboot_and_logs() {
         success "No pending system reboot required."
         record_finding "PASS" "SYSMAINT_REBOOT_NOT_REQUIRED" \
             "No pending system reboot required" "" ""
-    fi
-
-    if command_exists journalctl; then
-        local err_count
-        err_count=$(journalctl -p 3 -b --no-pager -q 2>/dev/null | wc -l)
-        if (( err_count > 0 )); then
-            warning "Boot journal contains ${err_count} error-priority line(s)."
-            record_finding "WARN" "SYSMAINT_JOURNAL_ERRORS" \
-                "Boot journal contains ${err_count} error-priority entries" \
-                "journalctl -p 3 -b returned ${err_count} lines" ""
-        else
-            success "No error-priority journal entries in current boot."
-            record_finding "PASS" "SYSMAINT_JOURNAL_ERRORS_NONE" \
-                "No error-priority journal entries in current boot" "" ""
-        fi
     fi
 }
 
@@ -305,6 +292,6 @@ check_inodes
 check_memory
 check_resource_pressure
 check_services
-check_reboot_and_logs
+check_reboot_status
 
 finalize_findings
