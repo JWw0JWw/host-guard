@@ -2,7 +2,7 @@
 
 **Current Version:** `0.5.0`  
 **Last Updated:** 2026-12-05  
-**Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, Catalog-Driven Remediation, Network Exposure & Security Posture Checks, World-Writable Sensitive-Path Scanning, Backup Test-Restore & Duplicate Tiers, and Self-Test are operational and passing all checks.
+**Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, Catalog-Driven Remediation, Network Exposure & Security Posture Checks, World-Writable Sensitive-Path Scanning, Backup Test-Restore & Duplicate Tiers, Self-Test, and the automatic plain-text mirror/repository-tree checkpoint sync are operational and passing all checks.
 
 ---
 
@@ -64,9 +64,11 @@
 
 11. [x] **Wrap-Up — World-Writable Sensitive Paths & Documentation Refresh (COMPLETE 2026-12-05):** Closing the last Phase 7 item, `security_audit.sh` gained `check_world_writable_paths`: a bounded read-only `find` over `/etc`, `/usr/local/bin` and `/usr/local/sbin` (`-xdev`, `-maxdepth 3`, symlinks and sticky-bit directories like `/tmp` skipped) that emits `SYSMAINT_SECURITY_WORLD_WRITABLE_OK` (PASS) or `SYSMAINT_SECURITY_WORLD_WRITABLE` (WARN, Level 4 manual permission review with no executable command). Two new catalog entries bring the total to 95, and a `SYSMAINT_SECURITY_NO_AUTORUN` guard lets `selftest` source the module and unit-test `world_writable_entries` against synthetic world-writable/sticky/symlink fixtures. `SystemMaintenance_in_txt/` had not been touched since the baseline commit, so all 24 mirrored `.txt` files were regenerated from their live sources and both `SystemMaintenance_Tree.txt` copies were rebuilt as a tracked-file tree (22 directories, 53 files); this repository has never contained a `README.md`, so no README update applied. Verified: `validate-catalog` 95; `selftest` 82/82; `test_structure.sh` 122/122; `sysmaint security` exit 0 with the new section `[PASS]`; full `sysmaint overview` exit 0 (`32 Passed | 1 Info | 6 Notice | 2 Warnings | 0 Critical | 1 Actionable`).
 
+12. [x] **Checkpoint Automation — Plain-Text Mirror & Tree Sync (COMPLETE 2026-12-05):** New `scripts/sync_txt_mirror.sh` mirrors every tracked `.sh`/`.py`/`.json`/`.conf`/`.md` file plus the `sysmaint` entrypoint into `SystemMaintenance_in_txt/` as `.txt` files (basename-stem naming with duplicate-stem rejection), prunes stale mirrors, and regenerates `docs/SystemMaintenance_Tree.txt` plus its mirror copy from `git ls-files` with the empty runtime directories and the trailing directory/file summary. Volatile runtime artifacts (`snapshots/`, `reports/`, `logs/`, `backups/`, notably `snapshots/baseline_history.json`) are excluded, so ordinary audit runs cannot cause mirror drift; the previously committed but stale `baseline_history.txt` mirror was pruned. `--check` reports drift without writing, and `AGENTS.md` now requires the sync as part of every checkpoint or session end. Verified: `sync_txt_mirror.sh --check` exit 0; `validate-catalog` 95; `selftest` 87/87; `test_structure.sh` 128/128.
+
 ### Exact Next Step
 
-Phase 8 and the Phase 7 close-out (world-writable sensitive-path scan plus documentation/mirror refresh) are complete. Phase 9 (hardware/thermal audits) remains **deferred** by the standing user directive, and no approved-roadmap items are open. Await user direction before starting Phase 9.
+Phase 8 and the Phase 7 close-out (world-writable sensitive-path scan plus documentation/mirror refresh) are complete, and the plain-text mirror plus repository tree now refresh automatically through `scripts/sync_txt_mirror.sh` at every checkpoint. Phase 9 (hardware/thermal audits) remains **deferred** by the standing user directive, and no approved-roadmap items are open. Await user direction before starting Phase 9.
 
 ---
 

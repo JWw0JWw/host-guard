@@ -345,6 +345,31 @@ else
     fail "Storage audit misses the duplicate tier breakdown"
 fi
 
+# Plain-text mirror and repository tree synchronization.
+check_file "$ROOT/scripts/sync_txt_mirror.sh"
+check_executable "$ROOT/scripts/sync_txt_mirror.sh"
+
+if bash "$ROOT/scripts/sync_txt_mirror.sh" --check >/dev/null 2>&1; then
+    pass "Plain-text mirror and repository tree are in sync"
+else
+    fail "Plain-text mirror or repository tree is stale (run scripts/sync_txt_mirror.sh)"
+fi
+
+if grep -qE '^[├└]── scripts/$' "$ROOT/docs/SystemMaintenance_Tree.txt" \
+    && grep -q 'sync_txt_mirror.sh' "$ROOT/docs/SystemMaintenance_Tree.txt" \
+    && grep -q 'SystemMaintenance_Tree.txt' "$ROOT/docs/SystemMaintenance_Tree.txt"; then
+    pass "Repository tree lists the mirror sync helper and the tree copies"
+else
+    fail "Repository tree omits the mirror sync helper or the tree copies"
+fi
+
+if cmp -s "$ROOT/docs/SystemMaintenance_Tree.txt" \
+    "$ROOT/SystemMaintenance_in_txt/SystemMaintenance_Tree.txt"; then
+    pass "Committed tree copies are identical"
+else
+    fail "Committed tree copies differ"
+fi
+
 # Final results.
 printf '\n%s\n' "============================================================"
 printf 'PASSED: %d\n' "$PASS"

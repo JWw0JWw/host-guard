@@ -3,11 +3,12 @@
 ├── AGENTS.md
 ├── PROGRESS.md
 ├── SystemMaintenance_in_txt/
+│   ├── AGENTS.txt
+│   ├── PROGRESS.txt
 │   ├── SystemMaintenance_Tree.txt
 │   ├── auto_backup.txt
 │   ├── backup.txt
 │   ├── baseline_engine.txt
-│   ├── baseline_history.txt
 │   ├── boot_audit.txt
 │   ├── common.txt
 │   ├── diagnostic_catalog.txt
@@ -70,9 +71,11 @@
 │       ├── duplicate_scan.py
 │       └── storage_audit.sh
 ├── reports/
+├── scripts/
+│   └── sync_txt_mirror.sh
 ├── snapshots/
 ├── sysmaint
 └── tests/
     └── test_structure.sh
 
-22 directories, 53 files
+23 directories, 55 files

@@ -11,6 +11,8 @@
    - Which files were modified
    - Any active bugs or blockers
    - The exact next step to take
+
+   Then run `bash scripts/sync_txt_mirror.sh` as a mandatory part of every checkpoint or session end, so `SystemMaintenance_in_txt/` and `docs/SystemMaintenance_Tree.txt` stay current. `bash scripts/sync_txt_mirror.sh --check` reports drift without writing.
    
 ## 1. Project Identity & Core Philosophy
 `SystemMaintenance` (`sysmaint`, currently **v0.5.0**) is a personal Linux system-health monitoring, diagnostic, and controlled-remediation toolkit targeting Ubuntu/Debian-based systems (`/home/jw/SystemMaintenance`).
@@ -61,6 +63,8 @@ Every change made to this repository must uphold three core principles:
 │   ├── investigate/investigate.sh    # Multi-stage deep dive by topic or SYSMAINT_* Finding ID
 │   ├── overview/overview.sh          # Master orchestrator combining all modules + findings summary + diff
 │   └── selftest/selftest.sh          # Toolkit self-audit (files, syntax, catalog cross-ref, pipeline test)
+├── scripts/
+│   └── sync_txt_mirror.sh            # Checkpoint sync: plain-text mirror + tracked-file repository tree
 ├── tests/
 │   └── test_structure.sh             # Structural, syntax, CLI registration & guard test suite
 ├── snapshots/                        # JSON baselines (baseline_history.json, software_baseline.json)
@@ -104,5 +108,5 @@ Before considering any task complete, agents **must** run and pass:
 1. `sysmaint selftest` (verifies required files, `bash -n`, `py_compile`, JSON catalog schema, cross-module `SYSMAINT_*` ID registration, and synthetic findings rendering).
 2. `bash ~/SystemMaintenance/tests/test_structure.sh` (verifies structural assertions, CLI command registration, and non-destructive CLI argument guards).
 3. Whenever new files, commands, or maintenance actions are added, update `tests/test_structure.sh` and `modules/selftest/selftest.sh` to cover them.
-4. Keep `~/SystemMaintenance/SystemMaintenance_in_txt/` synchronized when requested by the user.
+4. Keep `~/SystemMaintenance/SystemMaintenance_in_txt/` synchronized: the mirror is not on-demand, because `bash scripts/sync_txt_mirror.sh` is a mandatory part of the checkpoint workflow above (and `bash scripts/sync_txt_mirror.sh --check` verifies freshness without writing).
 

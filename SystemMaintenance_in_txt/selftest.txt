@@ -41,6 +41,7 @@ test_core_files() {
         "$SYSMAINT_ROOT/lib/findings_engine.py"
         "$SYSMAINT_ROOT/config/settings.conf"
         "$SYSMAINT_ROOT/config/diagnostic_catalog.json"
+        "$SYSMAINT_ROOT/scripts/sync_txt_mirror.sh"
     )
 
     local f
@@ -758,6 +759,34 @@ test_security_world_writable() {
 }
 
 # ------------------------------------------------------------
+# 13. Plain-text mirror & repository tree sync
+# ------------------------------------------------------------
+
+test_txt_mirror_sync() {
+    section "13. Plain-Text Mirror & Tree Sync"
+
+    local sync_script="$SYSMAINT_ROOT/scripts/sync_txt_mirror.sh"
+
+    if [[ -x "$sync_script" ]]; then
+        record_pass "Mirror sync helper is executable"
+    else
+        record_fail "Mirror sync helper is not executable"
+    fi
+
+    if bash "$sync_script" --bogus >/dev/null 2>&1; then
+        record_fail "Mirror sync helper accepted an unknown option"
+    else
+        record_pass "Mirror sync helper rejects unknown options"
+    fi
+
+    if bash "$sync_script" --check >/dev/null 2>&1; then
+        record_pass "Plain-text mirror and repository tree are in sync"
+    else
+        record_fail "Plain-text mirror or repository tree is stale (run scripts/sync_txt_mirror.sh)"
+    fi
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
 
@@ -774,6 +803,7 @@ test_phase7_posture
 test_phase8_backup_test_restore
 test_phase8_duplicate_tiers
 test_security_world_writable
+test_txt_mirror_sync
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"
