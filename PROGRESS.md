@@ -48,16 +48,16 @@
 
 - [ ] **Integrate `modules/diagnostics/diagnostics.sh` with Unified Findings:** `diagnostics.sh` still prints hardware/OS inventory without calling `init_findings` / `record_finding` / `finalize_findings`. Add lightweight `PASS`/`INFO` findings (e.g., `SYSMAINT_DIAG_INVENTORY_OK`, `SYSMAINT_FIRMWARE_UEFI` / `SYSMAINT_FIRMWARE_BIOS`) and register them in `config/diagnostic_catalog.json`.
 
-### Active Issues Identified in Phase 5 Analysis (not yet fixed)
+### Active Issues Identified in Phase 5 Analysis
 
-1. `SYSMAINT_OVERVIEW_MODE` is read by `diagnostics.sh:75` but never set by `overview.sh` → every overview run also writes a duplicate `reports/diagnostics_*.txt` via `exec > >(tee …)`.
+1. [x] **Step 1 — overview correctness (COMPLETE 2026-12-05):** `overview.sh` now exports `SYSMAINT_OVERVIEW_MODE=1` for all modules, so `diagnostics.sh` takes the no-report path (no `exec > >(tee …)`) and prints "Output included in the overview report." Verified: one overview run created exactly 1 `overview_*.txt` and 0 new `diagnostics_*.txt`; standalone `sysmaint diagnostics` still writes its own report.
 2. ACTIONABLE vs DIAGNOSTIC ACTIONS disagree: `compute_counts` counts NOTICE-with-remediation as actionable, but `render_diagnostic_actions` renders only CRITICAL/WARN.
 3. `BOOT_WARN_SECONDS` is missing from `config/settings.conf` (silent default 60); `DUPLICATE_SCAN_DIR` / `DUPLICATE_MIN_SIZE` are unused (`duplicate_scan.py` hardcodes `$HOME` and `--min-size-mib 1`).
 4. `set -o pipefail` exists only in `backup.sh`; other pipe-heavy audit modules can mask failures.
 
 ### Exact Next Step
 
-Begin **Step 1 — overview correctness**: export `SYSMAINT_OVERVIEW_MODE=1` in `modules/overview/overview.sh`, remove the duplicate-report `exec > >(tee …)` path in `diagnostics.sh`, then verify one overview run produces exactly one report artifact and no `reports/diagnostics_*.txt`.
+Begin **Step 2 — engine unification**: add `render-investigate FINDING_ID [KEY=VALUE…]` to `lib/findings_engine.py`, rewrite `modules/investigate/investigate.sh` to call it instead of its inline Python block, then decide and implement the ACTIONABLE ↔ DIAGNOSTIC ACTIONS rule and assert that invariant in `selftest.sh`.
 
 ---
 

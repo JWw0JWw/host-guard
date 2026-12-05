@@ -81,6 +81,10 @@ generate_overview() {
     shared_findings=$(mktemp "/tmp/sysmaint_overview_findings.XXXXXX")
     export SYSMAINT_SHARED_FINDINGS_FILE="$shared_findings"
 
+    # Modules must not create their own timestamped reports when they
+    # are executed as part of the master overview report.
+    export SYSMAINT_OVERVIEW_MODE=1
+
     local body_file
     body_file=$(mktemp "/tmp/sysmaint_overview_body.XXXXXX")
 

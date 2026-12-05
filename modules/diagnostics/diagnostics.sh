@@ -168,5 +168,10 @@ fi
 
 section "Diagnostics Complete"
 
-info "Report saved to: $REPORT_FILE"
+if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+    info "Output included in the overview report."
+else
+    info "Report saved to: $REPORT_FILE"
+fi
+
 info "Diagnostics are read-only. No system settings or files were modified."
