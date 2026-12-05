@@ -8,6 +8,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
@@ -147,7 +148,7 @@ check_listening_sockets() {
     section "Listening Network Ports (Read-Only)"
 
     if command_exists ss; then
-        ss -tuln 2>/dev/null | head -n 25
+        ss -tuln 2>/dev/null | head -n 25 || true
     else
         info "ss utility not available."
     fi

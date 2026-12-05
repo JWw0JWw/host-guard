@@ -8,6 +8,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
@@ -39,7 +40,7 @@ check_filesystems() {
 
 check_home_top_dirs() {
     section "Top Directories in $HOME"
-    du -xhd 1 "$HOME" 2>/dev/null | sort -hr | head -n 15
+    du -xhd 1 "$HOME" 2>/dev/null | sort -hr | head -n 15 || true
 }
 
 # ------------------------------------------------------------
@@ -53,7 +54,7 @@ check_large_files() {
     mapfile -t large_files < <(
         find "$HOME" -xdev -type f -size "$LARGE_FILE_SIZE" \
             -not -path "$HOME/.cache/*" \
-            -printf '%s\t%p\n' 2>/dev/null | sort -nr | head -n 20
+            -printf '%s\t%p\n' 2>/dev/null | sort -nr | head -n 20 || true
     )
 
     if (( ${#large_files[@]} == 0 )); then
@@ -99,7 +100,7 @@ check_old_downloads() {
     else
         notice "Found ${old_count} file(s) in Downloads older than ${OLD_DOWNLOAD_DAYS} days."
         find "$HOME/Downloads" -type f -mtime "+${OLD_DOWNLOAD_DAYS}" \
-            -printf '  %TY-%Tm-%Td  %p\n' 2>/dev/null | sort | head -n 15
+            -printf '  %TY-%Tm-%Td  %p\n' 2>/dev/null | sort | head -n 15 || true
         record_finding "NOTICE" "SYSMAINT_OLD_DOWNLOADS_FOUND" \
             "Found ${old_count} file(s) in Downloads older than ${OLD_DOWNLOAD_DAYS} days" \
             "Directory: $HOME/Downloads" ""

@@ -8,6 +8,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"

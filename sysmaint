@@ -172,7 +172,15 @@ case "${1:-help}" in
         ;;
 
     duplicates)
-        python3 "$SYSMAINT_ROOT/modules/storage/duplicate_scan.py" "${@:2}"
+        # Honor DUPLICATE_* settings; explicit CLI flags still override
+        # them because argparse keeps the last occurrence of a flag.
+        if [[ -f "$SYSMAINT_ROOT/config/settings.conf" ]]; then
+            source "$SYSMAINT_ROOT/config/settings.conf"
+        fi
+        python3 "$SYSMAINT_ROOT/modules/storage/duplicate_scan.py" \
+            --scan-dir "${DUPLICATE_SCAN_DIR:-$HOME}" \
+            --min-size-mib "${DUPLICATE_MIN_SIZE_MIB:-1}" \
+            "${@:2}"
         ;;
 
     overview)

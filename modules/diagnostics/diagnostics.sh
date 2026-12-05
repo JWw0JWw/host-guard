@@ -6,6 +6,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
@@ -70,6 +71,8 @@ fi
 # Report setup
 # ------------------------------------------------------------
 
+init_findings "diagnostics"
+
 sysmaint_init
 
 if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" != "1" ]]; then
@@ -124,6 +127,57 @@ show_system_information() {
 }
 
 # ------------------------------------------------------------
+# Firmware boot mode
+# ------------------------------------------------------------
+
+check_firmware_mode() {
+    section "System Firmware"
+
+    if [[ -d /sys/firmware/efi ]]; then
+        info "UEFI firmware interface detected."
+        record_finding "INFO" "SYSMAINT_FIRMWARE_UEFI" \
+            "System booted using UEFI firmware" \
+            "/sys/firmware/efi is present" ""
+    else
+        info "UEFI runtime directory not present; system may have booted using legacy BIOS."
+        record_finding "INFO" "SYSMAINT_FIRMWARE_BIOS" \
+            "System appears to boot using legacy BIOS firmware" \
+            "/sys/firmware/efi is absent" ""
+    fi
+}
+
+# ------------------------------------------------------------
+# Virtualization / container host detection
+# ------------------------------------------------------------
+
+check_virtualization() {
+    section "Virtualization / Container Environment"
+
+    local virt=""
+
+    if command_exists systemd-detect-virt; then
+        virt=$(systemd-detect-virt 2>/dev/null || true)
+    fi
+
+    if [[ -z "$virt" || "$virt" == "none" ]]; then
+        if [[ -f /.dockerenv ]] ||
+            grep -qE 'docker|lxc|kubepods' /proc/1/cgroup 2>/dev/null
+        then
+            virt="container"
+        fi
+    fi
+
+    if [[ -n "$virt" && "$virt" != "none" ]]; then
+        notice "Virtualization detected: $virt"
+        record_finding "INFO" "SYSMAINT_DIAG_VIRTUALIZED" \
+            "System is running virtualized ($virt)" \
+            "systemd-detect-virt reported $virt" ""
+    else
+        info "No virtualization detected (bare metal)."
+    fi
+}
+
+# ------------------------------------------------------------
 # Main diagnostic run
 # ------------------------------------------------------------
 
@@ -150,23 +204,18 @@ run_optional "USB Hardware" lsusb
 
 run_optional "Network Interface Link State" ip -brief link
 
-# ------------------------------------------------------------
-# Firmware information
-# ------------------------------------------------------------
-
-section "System Firmware"
-
-if [[ -d /sys/firmware/efi ]]; then
-    info "UEFI firmware interface detected."
-else
-    info "UEFI runtime directory not present; system may have booted using legacy BIOS."
-fi
+check_firmware_mode
+check_virtualization
 
 # ------------------------------------------------------------
 # Completion
 # ------------------------------------------------------------
 
 section "Diagnostics Complete"
+
+success "Hardware and OS inventory collected."
+record_finding "PASS" "SYSMAINT_DIAG_INVENTORY_OK" \
+    "Hardware and OS inventory collected" "" ""
 
 if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
     info "Output included in the overview report."
@@ -175,3 +224,5 @@ else
 fi
 
 info "Diagnostics are read-only. No system settings or files were modified."
+
+finalize_findings

@@ -864,6 +864,43 @@
         "grep -E '^(Start-Date|Commandline|Install|Upgrade|Remove):' /var/log/apt/history.log | tail -n 25",
         "systemctl list-unit-files --state=enabled --no-pager"
       ]
+    },
+    "SYSMAINT_DIAG_INVENTORY_OK": {
+      "category": "system",
+      "default_severity": "PASS",
+      "title": "System hardware and OS inventory collected",
+      "significance": "A complete read-only hardware and operating-system inventory is available for review.",
+      "diagnostics": []
+    },
+    "SYSMAINT_FIRMWARE_UEFI": {
+      "category": "boot",
+      "default_severity": "INFO",
+      "title": "System booted using UEFI firmware",
+      "significance": "Firmware boot mode affects boot entries, secure boot, and firmware update tooling.",
+      "diagnostics": [
+        "find /sys/firmware/efi -maxdepth 1",
+        "findmnt /sys/firmware/efi"
+      ]
+    },
+    "SYSMAINT_FIRMWARE_BIOS": {
+      "category": "boot",
+      "default_severity": "INFO",
+      "title": "System appears to boot using legacy BIOS firmware",
+      "significance": "Legacy BIOS boot changes boot-entry management and may lack secure boot or EFI runtime features.",
+      "diagnostics": [
+        "ls -la /sys/firmware",
+        "dmesg | grep -iE 'BIOS|UEFI|EFI'"
+      ]
+    },
+    "SYSMAINT_DIAG_VIRTUALIZED": {
+      "category": "system",
+      "default_severity": "INFO",
+      "title": "System is running in a virtualized or container environment",
+      "significance": "Virtualized hosts have different hardware visibility, kernel modules, and performance baselines than bare metal.",
+      "diagnostics": [
+        "systemd-detect-virt",
+        "grep -E 'docker|lxc|kubepods' /proc/1/cgroup"
+      ]
     }
   }
 }

@@ -8,6 +8,7 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
@@ -377,6 +378,63 @@ PY
     rm -f -- "$bad_level" "$bad_l4_catalog"
 }
 
+test_module_wiring() {
+    section "8. Module Wiring & Config Hygiene"
+
+    local diagnostics_script="$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh"
+
+    if grep -q 'init_findings "diagnostics"' "$diagnostics_script" \
+        && grep -q '^finalize_findings$' "$diagnostics_script"; then
+        record_pass "Diagnostics module uses init/finalize findings lifecycle"
+    else
+        record_fail "Diagnostics module lacks findings lifecycle wiring"
+    fi
+
+    local settings_config="$SYSMAINT_ROOT/config/settings.conf"
+
+    if grep -q '^BOOT_WARN_SECONDS=60$' "$settings_config"; then
+        record_pass "BOOT_WARN_SECONDS is defined in settings.conf"
+    else
+        record_fail "BOOT_WARN_SECONDS missing from settings.conf"
+    fi
+
+    if grep -q '^DUPLICATE_MIN_SIZE_MIB=1$' "$settings_config" \
+        && grep -q 'DUPLICATE_MIN_SIZE_MIB' \
+            "$SYSMAINT_ROOT/modules/storage/duplicate_scan.py"; then
+        record_pass "Duplicate scan settings use matching MiB units"
+    else
+        record_fail "Duplicate scan settings are not wired consistently"
+    fi
+
+    if grep -q 'DUPLICATE_SCAN_DIR' "$SYSMAINT_ROOT/sysmaint" \
+        && grep -q 'DUPLICATE_MIN_SIZE_MIB' "$SYSMAINT_ROOT/sysmaint"; then
+        record_pass "Duplicate scan CLI honors DUPLICATE_* settings"
+    else
+        record_fail "Duplicate scan CLI ignores DUPLICATE_* settings"
+    fi
+
+    local module script
+    for module in diagnostics health boot network security packages maintenance overview selftest; do
+        case "$module" in
+            diagnostics) script="$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh" ;;
+            health) script="$SYSMAINT_ROOT/modules/health/health_check.sh" ;;
+            boot) script="$SYSMAINT_ROOT/modules/boot/boot_audit.sh" ;;
+            network) script="$SYSMAINT_ROOT/modules/network/network_audit.sh" ;;
+            security) script="$SYSMAINT_ROOT/modules/security/security_audit.sh" ;;
+            packages) script="$SYSMAINT_ROOT/modules/packages/package_audit.sh" ;;
+            maintenance) script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh" ;;
+            overview) script="$SYSMAINT_ROOT/modules/overview/overview.sh" ;;
+            selftest) script="$SYSMAINT_ROOT/modules/selftest/selftest.sh" ;;
+        esac
+
+        if grep -q '^set -o pipefail$' "$script"; then
+            record_pass "$(basename "$script") enables pipefail"
+        else
+            record_fail "$(basename "$script") does not enable pipefail"
+        fi
+    done
+}
+
 test_maintenance_remediation_loop() {
     section "7. Maintenance Detect -> Resolve -> Verify Loop"
 
@@ -452,6 +510,7 @@ test_findings_engine_pipeline
 test_record_finding_contract
 test_remediation_tiers
 test_maintenance_remediation_loop
+test_module_wiring
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

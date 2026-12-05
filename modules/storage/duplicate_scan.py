@@ -26,7 +26,7 @@ from pathlib import Path
 SYSMAINT_ROOT = Path.home() / "SystemMaintenance"
 REPORT_DIR = SYSMAINT_ROOT / "reports"
 
-DEFAULT_MIN_SIZE = 1024 * 1024  # 1 MiB
+DEFAULT_MIN_SIZE_MIB = 1
 HASH_CHUNK_SIZE = 4 * 1024 * 1024  # 4 MiB
 
 EXCLUDED_DIR_NAMES = {
@@ -279,19 +279,42 @@ def main():
     )
 
     parser.add_argument(
+        "--scan-dir",
+        default=os.environ.get("DUPLICATE_SCAN_DIR", str(Path.home())),
+        help="Directory to scan (default: $DUPLICATE_SCAN_DIR or $HOME).",
+    )
+
+    parser.add_argument(
         "--min-size-mib",
         type=float,
-        default=1,
-        help="Minimum file size to examine in MiB (default: 1).",
+        default=None,
+        help="Minimum file size to examine in MiB (default: $DUPLICATE_MIN_SIZE_MIB or 1).",
     )
 
     args = parser.parse_args()
 
-    if args.min_size_mib < 0:
+    minimum_mib = args.min_size_mib
+
+    if minimum_mib is None:
+        try:
+            minimum_mib = float(
+                os.environ.get("DUPLICATE_MIN_SIZE_MIB", DEFAULT_MIN_SIZE_MIB)
+            )
+        except ValueError:
+            parser.error("DUPLICATE_MIN_SIZE_MIB must be numeric.")
+
+    if minimum_mib < 0:
         parser.error("Minimum file size cannot be negative.")
 
-    minimum_size = int(args.min_size_mib * 1024 * 1024)
-    scan_root = Path.home().resolve()
+    minimum_size = int(minimum_mib * 1024 * 1024)
+
+    scan_root = Path(args.scan_dir).expanduser()
+
+    if not scan_root.is_dir():
+        print(f"\nERROR: Scan directory does not exist: {scan_root}", file=sys.stderr)
+        sys.exit(1)
+
+    scan_root = scan_root.resolve()
 
     print("\nSYSMAINT - DUPLICATE FILE SCAN")
     print("=" * 60)

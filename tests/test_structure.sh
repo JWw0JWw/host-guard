@@ -202,12 +202,50 @@ else
     pass "Health module leaves journal categorization to boot audit"
 fi
 
+if grep -q 'DUPLICATE_SCAN_DIR' "$ROOT/sysmaint" \
+    && grep -q 'DUPLICATE_MIN_SIZE_MIB' "$ROOT/sysmaint"; then
+    pass "Duplicate scan CLI honors DUPLICATE_* settings"
+else
+    fail "Duplicate scan CLI ignores DUPLICATE_* settings"
+fi
+
 if grep -q '^JOURNAL_WARN_DISTINCT_SIGNATURES=8$' "$ROOT/config/settings.conf" \
     && grep -q 'JOURNAL_WARN_DISTINCT_SIGNATURES' "$ROOT/modules/boot/boot_audit.sh"; then
     pass "Journal WARN threshold is configurable and used by boot audit"
 else
     fail "Journal WARN threshold is not wired through settings"
 fi
+
+if grep -q 'init_findings "diagnostics"' "$ROOT/modules/diagnostics/diagnostics.sh" \
+    && grep -q '^finalize_findings$' "$ROOT/modules/diagnostics/diagnostics.sh"; then
+    pass "Diagnostics module participates in the unified findings engine"
+else
+    fail "Diagnostics module is not wired into the findings engine"
+fi
+
+for module in diagnostics health boot network storage security packages maintenance; do
+    script="$ROOT/modules/$module"
+    if [[ "$module" == "maintenance" ]]; then
+        script="$script/maintenance_audit.sh"
+    elif [[ "$module" == "storage" ]]; then
+        script="$script/storage_audit.sh"
+    elif [[ "$module" == "packages" ]]; then
+        script="$script/package_audit.sh"
+    elif [[ "$module" != "diagnostics" ]]; then
+        script="$script/${module}_audit.sh"
+        if [[ "$module" == "health" ]]; then
+            script="$ROOT/modules/health/health_check.sh"
+        fi
+    else
+        script="$script/diagnostics.sh"
+    fi
+
+    if grep -q '^set -o pipefail$' "$script"; then
+        pass "$module audit enables pipefail"
+    else
+        fail "$module audit does not enable pipefail"
+    fi
+done
 
 for finding in SYSMAINT_KERNEL_MEMORY_PRESSURE SYSMAINT_KERNEL_STORAGE_ERRORS \
     SYSMAINT_KERNEL_HARDWARE_ERRORS SYSMAINT_BOOT_MOUNT_ERRORS \
