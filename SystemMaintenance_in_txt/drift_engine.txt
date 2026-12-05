@@ -18,6 +18,14 @@ from typing import Any, Dict, List, Optional
 
 SYSMAINT_ROOT = Path.home() / "SystemMaintenance"
 BASELINE_FILE = SYSMAINT_ROOT / "snapshots" / "software_baseline.json"
+SECURITY_BASELINE_FILE = SYSMAINT_ROOT / "snapshots" / "security_baseline.json"
+
+SECURITY_GROUPS = ("sudo", "admin")
+SECURITY_CONFIG_FILES = (
+    Path("/etc/fstab"),
+    Path("/etc/ufw/ufw.conf"),
+    Path("/etc/ssh/sshd_config"),
+)
 
 
 def run_cmd(cmd: List[str]) -> str:
@@ -186,11 +194,151 @@ def analyze_drift(findings_path: Optional[Path] = None, update_baseline: bool = 
     return "\n".join(out)
 
 
+def hash_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def collect_privileged_groups() -> Dict[str, List[str]]:
+    import grp as grp_module
+
+    groups: Dict[str, List[str]] = {}
+    for name in SECURITY_GROUPS:
+        try:
+            entry = grp_module.getgrnam(name)
+        except KeyError:
+            continue
+        groups[name] = sorted(entry.gr_mem)
+    return groups
+
+
+def collect_config_checksums() -> Dict[str, str]:
+    checksums: Dict[str, str] = {}
+    for path in SECURITY_CONFIG_FILES:
+        if not path.is_file():
+            continue
+        try:
+            checksums[str(path)] = hash_file(path)
+        except OSError:
+            continue
+    return checksums
+
+
+def collect_security_state() -> Dict[str, Any]:
+    return {
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "groups": collect_privileged_groups(),
+        "configs": collect_config_checksums(),
+    }
+
+
+def describe_groups(groups: Dict[str, List[str]]) -> str:
+    if not groups:
+        return "no privileged groups found"
+    return ", ".join(
+        f"{name}: {' '.join(members) if members else '(none)'}"
+        for name, members in sorted(groups.items())
+    )
+
+
+def group_drift_summary(
+    previous: Dict[str, List[str]], current: Dict[str, List[str]]
+) -> str:
+    changes: List[str] = []
+    for name in sorted(set(previous) | set(current)):
+        old = set(previous.get(name, []))
+        new = set(current.get(name, []))
+        added = sorted(new - old)
+        removed = sorted(old - new)
+        if added:
+            changes.append(f"{name} added: {' '.join(added)}")
+        if removed:
+            changes.append(f"{name} removed: {' '.join(removed)}")
+    return "; ".join(changes)
+
+
+def analyze_security_state() -> str:
+    """Compare privileged groups and critical file checksums to a baseline."""
+
+    current = collect_security_state()
+    lines: List[str] = []
+
+    if not SECURITY_BASELINE_FILE.is_file():
+        SECURITY_BASELINE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SECURITY_BASELINE_FILE.write_text(
+            json.dumps(current, indent=2), encoding="utf-8"
+        )
+
+        if current["groups"]:
+            lines.append(
+                "PASS\tSYSMAINT_SECURITY_GROUPS_BASELINE\t"
+                "Privileged-group baseline recorded\t"
+                f"{describe_groups(current['groups'])}"
+            )
+        if current["configs"]:
+            lines.append(
+                "PASS\tSYSMAINT_SECURITY_CONFIG_BASELINE\t"
+                "Critical configuration checksum baseline recorded\t"
+                f"{', '.join(sorted(current['configs']))}"
+            )
+        return "\n".join(lines)
+
+    try:
+        previous = json.loads(
+            SECURITY_BASELINE_FILE.read_text(encoding="utf-8")
+        )
+    except Exception:
+        previous = {}
+
+    previous_groups = previous.get("groups", {})
+    previous_configs = previous.get("configs", {})
+
+    if previous_groups:
+        if previous_groups == current["groups"]:
+            lines.append(
+                "PASS\tSYSMAINT_SECURITY_GROUPS_OK\t"
+                "Privileged group membership matches baseline\t"
+                f"{describe_groups(current['groups'])}"
+            )
+        else:
+            lines.append(
+                "WARN\tSYSMAINT_SECURITY_GROUP_DRIFT\t"
+                "Privileged group membership changed since baseline\t"
+                f"{group_drift_summary(previous_groups, current['groups'])}"
+            )
+
+    if previous_configs:
+        changed = sorted(
+            path
+            for path in set(previous_configs) | set(current["configs"])
+            if previous_configs.get(path) != current["configs"].get(path)
+        )
+        if not changed:
+            lines.append(
+                "PASS\tSYSMAINT_SECURITY_CONFIG_OK\t"
+                "Critical configuration checksums match baseline\t"
+                f"{', '.join(sorted(current['configs']))}"
+            )
+        else:
+            lines.append(
+                "WARN\tSYSMAINT_SECURITY_CONFIG_DRIFT\t"
+                "Critical configuration checksums changed since baseline\t"
+                f"changed or unreadable: {', '.join(changed)}"
+            )
+
+    return "\n".join(lines)
+
+
 def main() -> int:
     cmd = sys.argv[1] if len(sys.argv) > 1 else "preview"
     if cmd == "record":
         f_path = Path(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else None
         print(analyze_drift(f_path, update_baseline=True))
+    elif cmd == "security-drift":
+        print(analyze_security_state())
     elif cmd == "preview":
         print(analyze_drift(None, update_baseline=False))
     elif cmd == "reset":
@@ -198,7 +346,10 @@ def main() -> int:
             BASELINE_FILE.unlink()
         print(analyze_drift(None, update_baseline=True))
     else:
-        print("Usage: drift_engine.py [preview | record FINDINGS_FILE | reset]", file=sys.stderr)
+        print(
+            "Usage: drift_engine.py [preview | record FINDINGS_FILE | security-drift | reset]",
+            file=sys.stderr,
+        )
         return 2
     return 0
 

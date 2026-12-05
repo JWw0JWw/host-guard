@@ -1,5 +1,10 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
+  "placeholder_schema": {
+    "allowed": [
+      "UNIT"
+    ]
+  },
   "findings": {
     "SYSMAINT_DISK_SPACE_OK": {
       "category": "storage",
@@ -28,7 +33,15 @@
         "df -hT -x tmpfs -x devtmpfs -x squashfs",
         "sudo du -xhd 1 / | sort -h | tail -n 15",
         "sudo find /var/log -type f -size +50M -exec ls -lh {} +"
-      ]
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "No automated cleanup: identify the largest consumers, move or archive data deliberately, and only delete files you have verified are disposable.",
+        "description": "Manual disk space recovery",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "df -P / | awk 'NR==2 {gsub(\"%\",\"\",$5); print $5}'"
+      }
     },
     "SYSMAINT_DISK_SPACE_UNKNOWN": {
       "category": "storage",
@@ -129,7 +142,15 @@
         "systemctl --failed --no-pager",
         "systemctl status {UNIT} --no-pager -l",
         "journalctl -u {UNIT} -n 50 --no-pager"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "systemctl restart {UNIT}",
+        "description": "Restart the failed unit after reviewing its logs",
+        "requires_confirm": true,
+        "dry_run": "systemctl status {UNIT} --no-pager -l",
+        "verify": "systemctl is-active {UNIT}"
+      }
     },
     "SYSMAINT_REBOOT_NOT_REQUIRED": {
       "category": "system",
@@ -164,7 +185,15 @@
         "dpkg --audit",
         "sudo apt-get check",
         "grep -E '^(Start-Date|Commandline|Error):' /var/log/apt/history.log | tail -n 20"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "dpkg --configure -a",
+        "description": "Configure pending or half-installed packages",
+        "requires_confirm": true,
+        "dry_run": "dpkg --audit",
+        "verify": "dpkg --audit"
+      }
     },
     "SYSMAINT_PACKAGE_HELD": {
       "category": "packages",
@@ -185,8 +214,8 @@
     "SYSMAINT_JOURNAL_ERRORS": {
       "category": "logs",
       "default_severity": "WARN",
-      "title": "Error-priority entries recorded in current boot journal",
-      "significance": "System services, drivers, or kernel subsystems logged errors during this boot.",
+      "title": "Uncategorized error-priority journal entries in current boot",
+      "significance": "Error-priority messages not matched to mount, unit-start, kernel, or hardware categories remain. Distinct signatures below JOURNAL_WARN_DISTINCT_SIGNATURES are reported as NOTICE; at or above that threshold the finding is WARN.",
       "diagnostics": [
         "journalctl -p 3 -b --no-pager -n 50",
         "journalctl -p 3 -b --no-pager -o short-monotonic | awk '{print $2}' | sort | uniq -c | sort -nr"
@@ -207,7 +236,15 @@
       "diagnostics": [
         "awk -F: '$3 == 0 { print $0 }' /etc/passwd",
         "sudo grep -E '^[^:]+:[^!*]' /etc/shadow"
-      ]
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Investigate the unexpected UID 0 account before changing anything: confirm intent, review login records and package ownership, then remove or re-privilege it deliberately.",
+        "description": "Manual review of unexpected superuser accounts",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "awk -F: '$3 == 0 {print $1}' /etc/passwd"
+      }
     },
     "SYSMAINT_FIREWALL_ACTIVE": {
       "category": "security",
@@ -224,7 +261,15 @@
       "diagnostics": [
         "sudo ufw status verbose",
         "ss -lntup"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "ufw enable",
+        "description": "Enable the UFW host firewall after reviewing its rules",
+        "requires_confirm": true,
+        "dry_run": "ufw status verbose",
+        "verify": "ufw status | head -n 1"
+      }
     },
     "SYSMAINT_APPARMOR_ACTIVE": {
       "category": "security",
@@ -241,7 +286,15 @@
       "diagnostics": [
         "sudo aa-status",
         "cat /sys/kernel/security/lsm"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "systemctl enable --now apparmor",
+        "description": "Enable and start the AppArmor service",
+        "requires_confirm": true,
+        "dry_run": "aa-status",
+        "verify": "cat /sys/module/apparmor/parameters/enabled"
+      }
     },
     "SYSMAINT_TMP_PERMS_OK": {
       "category": "security",
@@ -257,7 +310,15 @@
       "significance": "Improper /tmp or /var/tmp permissions create privilege escalation or denial-of-service risks.",
       "diagnostics": [
         "stat -c '%a %U:%G %n' /tmp /var/tmp"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "chmod 1777 /tmp /var/tmp && chown root:root /tmp /var/tmp",
+        "description": "Restore the standard 1777 root:root temporary directory permissions",
+        "requires_confirm": true,
+        "dry_run": "stat -c '%a %U:%G %n' /tmp /var/tmp",
+        "verify": "stat -c '%a %U:%G %n' /tmp /var/tmp"
+      }
     },
 	    "SYSMAINT_LARGE_FILES_NONE": {
       "category": "storage",
@@ -334,7 +395,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance clean-cache",
-        "description": "Clear downloaded APT package archives"
+        "description": "Clear downloaded APT package archives",
+        "requires_confirm": true,
+        "dry_run": "du -sh /var/cache/apt/archives",
+        "verify": "du -sm /var/cache/apt/archives"
       }
     },
     "SYSMAINT_AUTOREMOVE_NONE": {
@@ -355,7 +419,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance autoremove",
-        "description": "Review and remove unused dependency packages"
+        "description": "Review and remove unused dependency packages",
+        "requires_confirm": true,
+        "dry_run": "apt-get -s autoremove",
+        "verify": "apt-get -s autoremove | grep -c '^Remv '"
       }
     },
     "SYSMAINT_UPDATES_NONE": {
@@ -376,7 +443,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance upgrade",
-        "description": "Review and install available package upgrades"
+        "description": "Review and install available package upgrades",
+        "requires_confirm": true,
+        "dry_run": "apt list --upgradable",
+        "verify": "apt list --upgradable"
       }
     },
     "SYSMAINT_JOURNAL_SIZE_OK": {
@@ -397,7 +467,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance journal-clean",
-        "description": "Vacuum archived journal files to configured limits"
+        "description": "Vacuum archived journal files to configured limits",
+        "requires_confirm": true,
+        "dry_run": "journalctl --disk-usage",
+        "verify": "journalctl --disk-usage"
       }
     },
     "SYSMAINT_OLD_TMP_NONE": {
@@ -418,7 +491,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance temp-clean",
-        "description": "Preview and apply systemd temporary-file cleanup rules"
+        "description": "Preview and apply systemd temporary-file cleanup rules",
+        "requires_confirm": true,
+        "dry_run": "systemd-tmpfiles --clean --dry-run",
+        "verify": "find /tmp /var/tmp -xdev -type f -mtime +7 | wc -l"
       }
     },
     "SYSMAINT_EXPIRED_REPORTS_NONE": {
@@ -439,7 +515,10 @@
       "remediation": {
         "level": 1,
         "command": "sysmaint maintenance clean-reports",
-        "description": "Remove SysMaint reports older than configured retention"
+        "description": "Remove SysMaint reports older than configured retention",
+        "requires_confirm": false,
+        "dry_run": null,
+        "verify": "find \"$HOME/SystemMaintenance/reports\" -maxdepth 1 -type f \\( -name '*.txt' -o -name '*.csv' \\) -mtime +\"${REPORT_RETENTION_DAYS:-30}\" | wc -l"
       }
     },
     "SYSMAINT_CPU_LOAD_OK": {
@@ -491,7 +570,15 @@
       "diagnostics": [
         "findmnt -lo source,target,fstype,options | grep -E '(^|,)ro(,|$)'",
         "dmesg -T | grep -i -E 'remount|ext4-fs|xfs|btrfs|i/o error' | tail -n 25"
-      ]
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Do not remount read-write or run fsck on a mounted filesystem. Capture the kernel and journal errors, back up what you can, then repair the filesystem from a rescue or unmounted environment.",
+        "description": "Manual filesystem repair and remount",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -k -b -p err --no-pager"
+      }
     },
     "SYSMAINT_FSTAB_MISSING_MOUNT": {
       "category": "storage",
@@ -501,7 +588,15 @@
       "diagnostics": [
         "cat /etc/fstab",
         "findmnt --verify"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "mount -a",
+        "description": "Mount entries configured in /etc/fstab after verifying them",
+        "requires_confirm": true,
+        "dry_run": "findmnt --verify",
+        "verify": "findmnt --verify"
+      }
     },
 	    "SYSMAINT_BOOT_TIME_OK": {
       "category": "boot",
@@ -531,12 +626,121 @@
     "SYSMAINT_KERNEL_ERRORS": {
       "category": "boot",
       "default_severity": "WARN",
-      "title": "Kernel fault, OOM, or hardware error messages found in boot log",
-      "significance": "The kernel logged severe driver, memory, or hardware error events during this boot.",
+      "title": "Unclassified kernel fault signatures found in boot log",
+      "significance": "The kernel logged oops, panic, segfault, or call-trace events that do not match the memory, storage, or hardware categories.",
       "diagnostics": [
         "journalctl -k -b -p err --no-pager -n 40",
-        "journalctl -k -b --no-pager | grep -i -E 'oom|out of memory|segfault|bug:|call trace|hardware error' | tail -n 30"
+        "journalctl -k -b --no-pager | grep -i -E 'bug:|call trace|kernel panic|general protection|segfault' | tail -n 30"
       ]
+    },
+    "SYSMAINT_KERNEL_MEMORY_PRESSURE": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Kernel reported OOM or memory-pressure events",
+      "significance": "The kernel killed processes or hit memory pressure during this boot, which can destabilize services and indicate a workload or leak problem.",
+      "diagnostics": [
+        "journalctl -k -b -p 3 | grep -iE 'oom-kill|out of memory|oom_reaper|killed process'",
+        "ps -eo pid,user,rss,%mem,comm --sort=-rss | head -n 15"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Identify the processes consuming memory and address the workload, unit limits, or leak instead of dropping caches or auto-killing processes. A controlled reboot is safer than blind reclamation.",
+        "description": "Manual memory-pressure investigation",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -k -b -p 3 | grep -ciE 'oom-kill|out of memory|killed process'"
+      }
+    },
+    "SYSMAINT_KERNEL_STORAGE_ERRORS": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Kernel reported storage I/O or filesystem errors",
+      "significance": "Disk, NVMe, ATA, or filesystem errors can indicate failing hardware or corruption and may cause read-only remounts or data loss.",
+      "diagnostics": [
+        "journalctl -k -b -p 3 | grep -iE 'i/o error|ext4-fs error|xfs|blk_update_request|medium error'",
+        "findmnt -lo source,target,fstype,options"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Do not run fsck on a mounted filesystem. Back up accessible data, check SMART/NVMe health and cabling, then repair the filesystem from a rescue or unmounted environment.",
+        "description": "Manual storage and filesystem diagnosis",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -k -b -p 3 | grep -ciE 'i/o error|ext4-fs error|blk_update_request|medium error'"
+      }
+    },
+    "SYSMAINT_KERNEL_HARDWARE_ERRORS": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Kernel reported hardware, firmware, or driver errors",
+      "significance": "Machine-check events, ACPI/firmware failures, thermal throttling, or GPU/DRM errors point at hardware or driver-level faults.",
+      "diagnostics": [
+        "journalctl -k -b -p 3 | grep -iE 'hardware error|mce:|machine check|acpi.*error|failed to load firmware|drm.*error'",
+        "lspci -nnk | head -n 40"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Capture the kernel messages and correlate them with recent kernel, firmware, or driver changes. Check cooling and connections before replacing hardware; do not mask the errors with log filters.",
+        "description": "Manual hardware, firmware, and driver review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -k -b -p 3 | grep -ciE 'hardware error|mce:|machine check|acpi.*error|failed to load firmware'"
+      }
+    },
+    "SYSMAINT_BOOT_MOUNT_ERRORS": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Boot-time mount or filesystem-check failures",
+      "significance": "A configured filesystem failed to mount or fsck reported problems during boot, which can leave services running without required storage.",
+      "diagnostics": [
+        "journalctl -b -p 3 | grep -iE 'mount|fstab|fsck|emergency mode'",
+        "systemctl --failed --type=mount",
+        "findmnt --verify"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Inspect /etc/fstab and the failed unit before changing anything. Do not force-mount or repair a filesystem that may be damaged; correct the fstab entry or repair it from an unmounted environment.",
+        "description": "Manual boot mount investigation",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "systemctl --failed --type=mount --no-legend --plain | wc -l"
+      }
+    },
+    "SYSMAINT_BOOT_UNIT_FAILURES": {
+      "category": "boot",
+      "default_severity": "WARN",
+      "title": "Systemd units failed to start during boot",
+      "significance": "Startup failures that are not currently in the failed-unit list are usually transient, but repeated failures indicate a service dependency or configuration problem.",
+      "diagnostics": [
+        "journalctl -b -p 3 | grep -iE 'failed to start|dependency failed|start request repeated'",
+        "systemctl --failed"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Inspect the unit logs and dependencies before restarting it. Do not put a crash-looping unit into an automatic restart loop; fix the underlying configuration or dependency first.",
+        "description": "Manual systemd startup failure review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "systemctl --failed --no-legend --plain | wc -l"
+      }
+    },
+    "SYSMAINT_JOURNAL_RECURRING_ERRORS": {
+      "category": "logs",
+      "default_severity": "NOTICE",
+      "title": "Error signatures recur across boots",
+      "significance": "The same error messages appear in the current and previous boot, indicating a persistent problem rather than a one-off startup race.",
+      "diagnostics": [
+        "journalctl -b -1 -p 3 --no-pager -o cat | sort | uniq -c | sort -nr | head -n 20",
+        "journalctl -b -p 3 --no-pager -o cat | sort | uniq -c | sort -nr | head -n 20"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Identify the owning service or driver for the recurring signatures and fix the source. Do not suppress the messages or mask them with journal filters.",
+        "description": "Manual recurring-error investigation",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -b -1 -p 3 --no-pager -o cat | wc -l"
+      }
     },
     "SYSMAINT_CRASH_DUMPS_NONE": {
       "category": "boot",
@@ -660,6 +864,206 @@
         "grep -E '^(Start-Date|Commandline|Install|Upgrade|Remove):' /var/log/apt/history.log | tail -n 25",
         "systemctl list-unit-files --state=enabled --no-pager"
       ]
+    },
+    "SYSMAINT_DIAG_INVENTORY_OK": {
+      "category": "system",
+      "default_severity": "PASS",
+      "title": "System hardware and OS inventory collected",
+      "significance": "A complete read-only hardware and operating-system inventory is available for review.",
+      "diagnostics": []
+    },
+    "SYSMAINT_FIRMWARE_UEFI": {
+      "category": "boot",
+      "default_severity": "INFO",
+      "title": "System booted using UEFI firmware",
+      "significance": "Firmware boot mode affects boot entries, secure boot, and firmware update tooling.",
+      "diagnostics": [
+        "find /sys/firmware/efi -maxdepth 1",
+        "findmnt /sys/firmware/efi"
+      ]
+    },
+    "SYSMAINT_FIRMWARE_BIOS": {
+      "category": "boot",
+      "default_severity": "INFO",
+      "title": "System appears to boot using legacy BIOS firmware",
+      "significance": "Legacy BIOS boot changes boot-entry management and may lack secure boot or EFI runtime features.",
+      "diagnostics": [
+        "ls -la /sys/firmware",
+        "dmesg | grep -iE 'BIOS|UEFI|EFI'"
+      ]
+    },
+    "SYSMAINT_DIAG_VIRTUALIZED": {
+      "category": "system",
+      "default_severity": "INFO",
+      "title": "System is running in a virtualized or container environment",
+      "significance": "Virtualized hosts have different hardware visibility, kernel modules, and performance baselines than bare metal.",
+      "diagnostics": [
+        "systemd-detect-virt",
+        "grep -E 'docker|lxc|kubepods' /proc/1/cgroup"
+      ]
+    },
+    "SYSMAINT_NET_EXPOSED_PORT": {
+      "category": "network",
+      "default_severity": "WARN",
+      "title": "Unexpected externally bound TCP/UDP listener",
+      "significance": "A service is reachable from the network instead of localhost only. Exposure is only acceptable when intentional, firewalled, and authenticated.",
+      "diagnostics": [
+        "ss -tulnp",
+        "ss -tulnp | grep -vE '127\\.|\\[::1\\]|::1'",
+        "ss -tuln"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Identify the owning service and bind it to loopback (127.0.0.1 / [::1]), or add the port to ALLOWED_EXTERNAL_PORTS in config/settings.conf if the exposure is intentional. Never expose a service without a firewall and authentication.",
+        "description": "Manual listener exposure review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "ss -tulnp"
+      }
+    },
+    "SYSMAINT_NET_NO_EXPOSED_PORTS": {
+      "category": "network",
+      "default_severity": "PASS",
+      "title": "No unexpected externally bound TCP/UDP listeners",
+      "significance": "All listening TCP/UDP sockets are bound to localhost or explicitly allowlisted.",
+      "diagnostics": [
+        "ss -tulnp",
+        "ss -tuln"
+      ]
+    },
+    "SYSMAINT_SECURITY_UPDATES_PENDING": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "Security-pocket package updates are pending",
+      "significance": "Pending security updates leave known vulnerabilities unpatched on the host.",
+      "diagnostics": [
+        "apt-get -s upgrade | grep '^Inst ' | grep -i security",
+        "apt list --upgradable 2>/dev/null | grep -i security",
+        "sysmaint packages"
+      ],
+      "remediation": {
+        "level": 2,
+        "command": "sysmaint maintenance upgrade",
+        "description": "Install available security and package upgrades",
+        "requires_confirm": true,
+        "dry_run": "apt-get -s upgrade | grep -i security",
+        "verify": "apt-get -s upgrade | grep -ci security"
+      }
+    },
+    "SYSMAINT_SECURITY_UPDATES_NONE": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "No pending security package updates",
+      "significance": "No packages from security pockets are awaiting installation.",
+      "diagnostics": [
+        "apt-get -s upgrade | grep '^Inst '"
+      ]
+    },
+    "SYSMAINT_SECURITY_GROUPS_BASELINE": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Privileged-group baseline recorded",
+      "significance": "The first run recorded sudo/admin membership so later changes can be detected without a false alarm.",
+      "diagnostics": [
+        "getent group sudo",
+        "getent group admin",
+        "cat snapshots/security_baseline.json"
+      ]
+    },
+    "SYSMAINT_SECURITY_GROUPS_OK": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Privileged group membership matches baseline",
+      "significance": "sudo/admin membership has not changed since the recorded baseline.",
+      "diagnostics": [
+        "getent group sudo",
+        "getent group admin"
+      ]
+    },
+    "SYSMAINT_SECURITY_GROUP_DRIFT": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "Privileged group membership changed since baseline",
+      "significance": "A user was added to or removed from sudo/admin after the baseline, which changes who can gain root privileges.",
+      "diagnostics": [
+        "getent group sudo",
+        "getent group admin",
+        "cat snapshots/security_baseline.json"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Confirm the membership change was intentional. Remove an unauthorized member with gpasswd -d USER GROUP after verifying their access. If the change is legitimate, delete snapshots/security_baseline.json to re-baseline on the next run.",
+        "description": "Manual privileged-group review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "python3 \"$HOME/SystemMaintenance/lib/drift_engine.py\" security-drift"
+      }
+    },
+    "SYSMAINT_SECURITY_CONFIG_BASELINE": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Critical configuration checksum baseline recorded",
+      "significance": "The first run recorded SHA-256 checksums of readable critical config files so later changes can be detected without a false alarm.",
+      "diagnostics": [
+        "cat snapshots/security_baseline.json",
+        "sha256sum /etc/fstab /etc/ufw/ufw.conf /etc/ssh/sshd_config"
+      ]
+    },
+    "SYSMAINT_SECURITY_CONFIG_OK": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Critical configuration checksums match baseline",
+      "significance": "Tracked critical configuration files have not changed since the recorded baseline.",
+      "diagnostics": [
+        "sha256sum /etc/fstab /etc/ufw/ufw.conf /etc/ssh/sshd_config"
+      ]
+    },
+    "SYSMAINT_SECURITY_CONFIG_DRIFT": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "Critical configuration file changed since baseline",
+      "significance": "A tracked critical configuration file changed its SHA-256 checksum, which can weaken boot, firewall, or SSH posture.",
+      "diagnostics": [
+        "sha256sum /etc/fstab /etc/ufw/ufw.conf /etc/ssh/sshd_config",
+        "cat snapshots/security_baseline.json"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Review the changed file against its intended configuration and restore it manually if the change was not authorized. Never auto-rewrite critical configuration; if the change is legitimate, delete snapshots/security_baseline.json to re-baseline.",
+        "description": "Manual critical-config review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "python3 \"$HOME/SystemMaintenance/lib/drift_engine.py\" security-drift"
+      }
+    },
+    "SYSMAINT_SECURITY_WORLD_WRITABLE_OK": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "No unexpected world-writable files in sensitive paths",
+      "significance": "World-writable entries under /etc or /usr/local/{bin,sbin} would let any local user modify privileged executables or configuration.",
+      "diagnostics": [
+        "find /etc /usr/local/bin /usr/local/sbin -xdev -maxdepth 3 -perm -0002 ! -type l -print",
+        "sysmaint security"
+      ]
+    },
+    "SYSMAINT_SECURITY_WORLD_WRITABLE": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "World-writable file or non-sticky directory in a sensitive path",
+      "significance": "A world-writable file or directory can be modified by any local user; in sensitive paths that can escalate to code execution or configuration tampering.",
+      "diagnostics": [
+        "find /etc /usr/local/bin /usr/local/sbin -xdev -maxdepth 3 -perm -0002 ! -type l -exec ls -ld {} +",
+        "namei -l /path/to/flagged/entry",
+        "sysmaint security"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Review each entry with its owning package or application before changing permissions. Only remove the world-writable bit (chmod o-w PATH) once you have confirmed nothing depends on it; a legitimate shared drop directory should get sticky-bit protection (chmod +t PATH) instead. Never auto-fix privilege bits.",
+        "description": "Manual privilege/permission review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "find /etc /usr/local/bin /usr/local/sbin -xdev -maxdepth 3 -perm -0002 ! -type l -print"
+      }
     }
   }
 }

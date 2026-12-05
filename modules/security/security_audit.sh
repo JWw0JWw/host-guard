@@ -220,8 +220,74 @@ check_security_drift() {
 }
 
 # ------------------------------------------------------------
+# World-writable files in sensitive system paths
+# ------------------------------------------------------------
+
+WORLD_WRITABLE_MAX_DEPTH=3
+WORLD_WRITABLE_ROOTS=(/etc /usr/local/bin /usr/local/sbin)
+
+world_writable_entries() {
+    local root="$1"
+    local max_depth="${2:-$WORLD_WRITABLE_MAX_DEPTH}"
+
+    [[ -d "$root" ]] || return 0
+
+    # Bounded, read-only scan: never cross filesystems (-xdev), keep the
+    # walk shallow (-maxdepth), skip symlinks, and ignore sticky-bit
+    # directories such as /tmp-style shared drop boxes.
+    find "$root" -xdev -maxdepth "$max_depth" \
+        -perm -0002 ! -type l \
+        \( -type f -o \( -type d ! -perm -1000 \) \) \
+        -print 2>/dev/null || true
+}
+
+check_world_writable_paths() {
+    section "World-Writable Files in Sensitive Paths"
+
+    local root entry path scanned=0 sample=""
+    local -a matches=()
+
+    for root in "${WORLD_WRITABLE_ROOTS[@]}"; do
+        [[ -d "$root" ]] || continue
+        (( scanned += 1 ))
+
+        while IFS= read -r entry; do
+            [[ -n "$entry" ]] && matches+=("$entry")
+        done < <(world_writable_entries "$root")
+    done
+
+    if (( scanned == 0 )); then
+        info "None of the sensitive system paths exist on this host."
+        return
+    fi
+
+    if (( ${#matches[@]} == 0 )); then
+        success "No world-writable files in sensitive system paths."
+        record_finding "PASS" "SYSMAINT_SECURITY_WORLD_WRITABLE_OK" \
+            "No world-writable files or non-sticky directories in sensitive paths" \
+            "Scanned $scanned root(s) with -xdev -maxdepth $WORLD_WRITABLE_MAX_DEPTH" ""
+        return
+    fi
+
+    warning "${#matches[@]} world-writable entry(ies) in sensitive system paths."
+    for path in "${matches[@]:0:5}"; do
+        printf '  %s\n' "$path"
+        sample+="${sample:+, }$path"
+    done
+
+    record_finding "WARN" "SYSMAINT_SECURITY_WORLD_WRITABLE" \
+        "${#matches[@]} world-writable entry(ies) under /etc or /usr/local/{bin,sbin}" \
+        "$sample" ""
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
+
+# Tests source this module to exercise helpers without a full audit run.
+if [[ -n "${SYSMAINT_SECURITY_NO_AUTORUN:-}" ]]; then
+    return 0 2>/dev/null || exit 0
+fi
 
 banner
 check_uid_zero
@@ -230,5 +296,6 @@ check_apparmor
 check_tmp_permissions
 check_security_updates
 check_security_drift
+check_world_writable_paths
 
 finalize_findings

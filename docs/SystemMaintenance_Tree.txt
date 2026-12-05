@@ -1,100 +1,78 @@
 /home/jw/SystemMaintenance
-├── backups
-├── config
-│   ├── diagnostic_catalog.json
-│   └── settings.conf
-├── docs
-│   ├── SystemMaintenance_path.txt
-│   └── SystemMaintenance_Tree.txt
-├── lib
-│   ├── baseline_engine.py
-│   ├── common.sh
-│   ├── drift_engine.py
-│   └── findings_engine.py
-├── logs
-│   └── sysmaint.log
-├── modules
-│   ├── backup
-│   │   ├── auto_backup.sh
-│   │   └── backup.sh
-│   ├── boot
-│   │   └── boot_audit.sh
-│   ├── changes
-│   ├── diagnostics
-│   │   └── diagnostics.sh
-│   ├── health
-│   │   └── health_check.sh
-│   ├── investigate
-│   │   └── investigate.sh
-│   ├── maintenance
-│   │   ├── maintenance_actions.sh
-│   │   └── maintenance_audit.sh
-│   ├── network
-│   │   └── network_audit.sh
-│   ├── overview
-│   │   └── overview.sh
-│   ├── packages
-│   │   └── package_audit.sh
-│   ├── security
-│   │   └── security_audit.sh
-│   ├── selftest
-│   │   └── selftest.sh
-│   └── storage
-│       ├── duplicate_scan.py
-│       └── storage_audit.sh
-├── reports
-│   ├── diagnostics_20261127_211843.txt
-│   ├── diagnostics_20261127_212546.txt
-│   ├── diagnostics_20261128_000636.txt
-│   ├── diagnostics_20261128_020644.txt
-│   ├── maintenance_20261121_123710.txt
-│   ├── maintenance_20261125_214627.txt
-│   ├── overview_20261127_022808.txt
-│   ├── overview_20261127_031122.txt
-│   ├── overview_20261127_200156.txt
-│   ├── overview_20261127_211839.txt
-│   ├── overview_20261128_000631.txt
-│   ├── overview_20261128_020639.txt
-│   ├── packages_20261120_231747.txt
-│   ├── packages_20261121_022328.txt
-│   ├── packages_20261121_123714.txt
-│   ├── packages_20261125_214819.txt
-│   ├── security_20261120_235000.txt
-│   ├── security_20261120_235456.txt
-│   ├── security_20261120_235818.txt
-│   ├── security_20261121_123715.txt
-│   ├── security_20261125_214854.txt
-│   ├── security_20261127_000034.txt
-│   └── source_manifest_20261121_123716.sha256
-├── snapshots
-│   └── baseline_history.json
+├── .gitignore
+├── AGENTS.md
+├── PROGRESS.md
+├── SystemMaintenance_in_txt/
+│   ├── SystemMaintenance_Tree.txt
+│   ├── auto_backup.txt
+│   ├── backup.txt
+│   ├── baseline_engine.txt
+│   ├── baseline_history.txt
+│   ├── boot_audit.txt
+│   ├── common.txt
+│   ├── diagnostic_catalog.txt
+│   ├── diagnostics.txt
+│   ├── drift_engine.txt
+│   ├── duplicate_scan.txt
+│   ├── findings_engine.txt
+│   ├── health_check.txt
+│   ├── investigate.txt
+│   ├── maintenance_actions.txt
+│   ├── maintenance_audit.txt
+│   ├── network_audit.txt
+│   ├── overview.txt
+│   ├── package_audit.txt
+│   ├── security_audit.txt
+│   ├── selftest.txt
+│   ├── settings.txt
+│   ├── storage_audit.txt
+│   ├── sysmaint.txt
+│   └── test_structure.txt
+├── backups/
+├── config/
+│   ├── diagnostic_catalog.json
+│   └── settings.conf
+├── docs/
+│   ├── SystemMaintenance_Tree.txt
+│   └── SystemMaintenance_path.txt
+├── lib/
+│   ├── baseline_engine.py
+│   ├── common.sh
+│   ├── drift_engine.py
+│   └── findings_engine.py
+├── logs/
+├── modules/
+│   ├── backup/
+│   │   ├── auto_backup.sh
+│   │   └── backup.sh
+│   ├── boot/
+│   │   └── boot_audit.sh
+│   ├── diagnostics/
+│   │   └── diagnostics.sh
+│   ├── health/
+│   │   └── health_check.sh
+│   ├── investigate/
+│   │   └── investigate.sh
+│   ├── maintenance/
+│   │   ├── maintenance_actions.sh
+│   │   └── maintenance_audit.sh
+│   ├── network/
+│   │   └── network_audit.sh
+│   ├── overview/
+│   │   └── overview.sh
+│   ├── packages/
+│   │   └── package_audit.sh
+│   ├── security/
+│   │   └── security_audit.sh
+│   ├── selftest/
+│   │   └── selftest.sh
+│   └── storage/
+│       ├── duplicate_scan.py
+│       └── storage_audit.sh
+├── reports/
+├── snapshots/
 ├── sysmaint
-├── SystemMaintenance_in_txt
-│   ├── auto_backup.txt
-│   ├── backup.txt
-│   ├── baseline_engine.txt
-│   ├── baseline_history.txt
-│   ├── boot_audit.txt
-│   ├── common.txt
-│   ├── diagnostic_catalog.txt
-│   ├── diagnostics.txt
-│   ├── drift_engine.txt
-│   ├── duplicate_scan.txt
-│   ├── findings_engine.txt
-│   ├── health_check.txt
-│   ├── investigate.txt
-│   ├── maintenance_actions.txt
-│   ├── maintenance_audit.txt
-│   ├── network_audit.txt
-│   ├── overview.txt
-│   ├── package_audit.txt
-│   ├── security_audit.txt
-│   ├── selftest.txt
-│   ├── settings.txt
-│   ├── storage_audit.txt
-│   ├── sysmaint.txt
-│   └── test_structure.txt
-└── tests
+└── tests/
     └── test_structure.sh
 
-24 directories, 74 files
+22 directories, 53 files

@@ -104,9 +104,52 @@ SYSMAINT_ACTIVE_MODULE=""
 SYSMAINT_FINDINGS_FILE=""
 SYSMAINT_OWNS_FINDINGS_FILE=0
 
+# ------------------------------------------------------------
+# Findings contract (loaded once per process by init_findings)
+# ------------------------------------------------------------
+
+SYSMAINT_VALID_SEVERITIES=" PASS INFO NOTICE WARN CRITICAL "
+SYSMAINT_DECLARED_PLACEHOLDERS=""
+SYSMAINT_CONTRACT_LOADED=0
+declare -A SYSMAINT_VALID_IDS=()
+
+sysmaint_load_contract() {
+    SYSMAINT_CONTRACT_LOADED=0
+
+    if [[ ! -f "$SYSMAINT_FINDINGS_ENGINE" ]] || ! command_exists python3; then
+        return 0
+    fi
+
+    if [[ ! -f "$SYSMAINT_CATALOG_FILE" ]]; then
+        return 0
+    fi
+
+    local id_output
+    if ! id_output=$(python3 "$SYSMAINT_FINDINGS_ENGINE" \
+        list-finding-ids "$SYSMAINT_CATALOG_FILE" 2>/dev/null); then
+        return 0
+    fi
+
+    if [[ -z "$id_output" ]]; then
+        return 0
+    fi
+
+    local id
+    while IFS= read -r id; do
+        if [[ -n "$id" ]]; then
+            SYSMAINT_VALID_IDS["$id"]=1
+        fi
+    done <<< "$id_output"
+
+    SYSMAINT_DECLARED_PLACEHOLDERS=$(python3 "$SYSMAINT_FINDINGS_ENGINE" \
+        list-placeholders "$SYSMAINT_CATALOG_FILE" 2>/dev/null | tr '\n' ' ')
+    SYSMAINT_CONTRACT_LOADED=1
+}
+
 init_findings() {
     local module_name="${1:-unknown}"
     SYSMAINT_ACTIVE_MODULE="$module_name"
+    sysmaint_load_contract
 
     if [[ -n "${SYSMAINT_SHARED_FINDINGS_FILE:-}" ]]; then
         SYSMAINT_FINDINGS_FILE="$SYSMAINT_SHARED_FINDINGS_FILE"
@@ -123,6 +166,22 @@ record_finding() {
     local message="${3:-}"
     local evidence="${4:-}"
     local context="${5:-}"
+
+    # Fail loudly instead of silently recording invalid contract values.
+    case "$SYSMAINT_VALID_SEVERITIES" in
+        *" $severity "*)
+            ;;
+        *)
+            error "Invalid finding severity '$severity' in module '${SYSMAINT_ACTIVE_MODULE:-unknown}' (allowed: PASS INFO NOTICE WARN CRITICAL)"
+            return 2
+            ;;
+    esac
+
+    if (( SYSMAINT_CONTRACT_LOADED == 1 )) \
+        && [[ -z "${SYSMAINT_VALID_IDS[$finding_id]:-}" ]]; then
+        error "Unregistered finding ID '$finding_id' in module '${SYSMAINT_ACTIVE_MODULE:-unknown}' (register it in config/diagnostic_catalog.json)"
+        return 2
+    fi
 
     [[ -z "$SYSMAINT_FINDINGS_FILE" ]] && return 0
 

@@ -25,6 +25,19 @@ JOURNAL_MAX_SIZE="500M"
 TMP_FILE_AGE_DAYS=7
 REPORT_RETENTION_DAYS=30
 
-# Duplicate scan settings
+# Boot timing threshold in seconds (matches boot_audit.sh)
+BOOT_WARN_SECONDS=60
+
+# Boot journal categorization: uncategorized error signatures below this
+# distinct count are NOTICE; at or above it the finding is WARN.
+JOURNAL_WARN_DISTINCT_SIGNATURES=8
+
+# Level 1 automation (opt-in). When false, no audit run modifies disk.
+AUTO_CLEAN_EXPIRED_REPORTS=false
+
+# Duplicate scan settings (units match duplicate_scan.py flags)
 DUPLICATE_SCAN_DIR="$HOME"
-DUPLICATE_MIN_SIZE=1024
+DUPLICATE_MIN_SIZE_MIB=1
+
+# Externally bound TCP/UDP ports considered expected (space/comma separated)
+ALLOWED_EXTERNAL_PORTS=""

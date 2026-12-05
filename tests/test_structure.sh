@@ -261,14 +261,30 @@ else
     fail "Security audit is not wired to Phase 7 checks"
 fi
 
+if grep -q 'check_world_writable_paths' "$ROOT/modules/security/security_audit.sh" \
+    && grep -q -- '-xdev' "$ROOT/modules/security/security_audit.sh" \
+    && grep -q -- '-maxdepth' "$ROOT/modules/security/security_audit.sh"; then
+    pass "Security audit scans world-writable paths with bounded find"
+else
+    fail "Security audit misses the bounded world-writable scan"
+fi
+
+if grep -q -- '! -type l' "$ROOT/modules/security/security_audit.sh" \
+    && grep -q -- '-perm -1000' "$ROOT/modules/security/security_audit.sh"; then
+    pass "World-writable scan skips symlinks and sticky directories"
+else
+    fail "World-writable scan misses symlink or sticky-directory exclusions"
+fi
+
 for finding in SYSMAINT_KERNEL_MEMORY_PRESSURE SYSMAINT_KERNEL_STORAGE_ERRORS \
     SYSMAINT_KERNEL_HARDWARE_ERRORS SYSMAINT_BOOT_MOUNT_ERRORS \
     SYSMAINT_BOOT_UNIT_FAILURES SYSMAINT_JOURNAL_RECURRING_ERRORS \
     SYSMAINT_NET_EXPOSED_PORT SYSMAINT_NET_NO_EXPOSED_PORTS \
     SYSMAINT_SECURITY_UPDATES_PENDING SYSMAINT_SECURITY_UPDATES_NONE \
     SYSMAINT_SECURITY_GROUPS_BASELINE SYSMAINT_SECURITY_GROUPS_OK \
-    SYSMAINT_SECURITY_GROUP_DRIFT SYSMAINT_SECURITY_CONFIG_BASELINE \
-    SYSMAINT_SECURITY_CONFIG_OK SYSMAINT_SECURITY_CONFIG_DRIFT; do
+    SYSMAINT_SECURITY_GROUP_DRIFT     SYSMAINT_SECURITY_CONFIG_BASELINE \
+    SYSMAINT_SECURITY_CONFIG_OK SYSMAINT_SECURITY_CONFIG_DRIFT \
+    SYSMAINT_SECURITY_WORLD_WRITABLE_OK SYSMAINT_SECURITY_WORLD_WRITABLE; do
     if grep -q "\"$finding\"" "$ROOT/config/diagnostic_catalog.json"; then
         pass "Catalog registers $finding"
     else

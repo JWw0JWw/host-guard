@@ -8,8 +8,10 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
-SYSMAINT_ROOT="$HOME/SystemMaintenance"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SYSMAINT_ROOT/lib/common.sh"
 
@@ -80,6 +82,10 @@ generate_overview() {
     shared_findings=$(mktemp "/tmp/sysmaint_overview_findings.XXXXXX")
     export SYSMAINT_SHARED_FINDINGS_FILE="$shared_findings"
 
+    # Modules must not create their own timestamped reports when they
+    # are executed as part of the master overview report.
+    export SYSMAINT_OVERVIEW_MODE=1
+
     local body_file
     body_file=$(mktemp "/tmp/sysmaint_overview_body.XXXXXX")
 
@@ -136,6 +142,15 @@ generate_overview() {
     rm -f -- "$shared_findings" "$body_file"
     unset SYSMAINT_SHARED_FINDINGS_FILE
     log_write "INFO" "Generated overview report: $report_file"
+
+    # Opt-in Level 1 automation: never modify disk unless explicitly enabled.
+    if [[ "${AUTO_CLEAN_EXPIRED_REPORTS:-false}" == "true" ]]; then
+        section "Automatic Level 1 Report Retention Cleanup"
+        if ! bash "$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" \
+            clean-reports --auto; then
+            warning "Automatic report retention cleanup failed."
+        fi
+    fi
 }
 
 # ------------------------------------------------------------

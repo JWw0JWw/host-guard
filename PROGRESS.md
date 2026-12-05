@@ -2,7 +2,7 @@
 
 **Current Version:** `0.5.0`  
 **Last Updated:** 2026-12-05  
-**Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, Catalog-Driven Remediation, Network Exposure & Security Posture Checks, and Self-Test are operational and passing all checks.
+**Status:** Core Unified Findings Engine, Diagnostic Catalog, Baseline Trends, Drift Tracking, Targeted Investigation, Catalog-Driven Remediation, Network Exposure & Security Posture Checks, World-Writable Sensitive-Path Scanning, Backup Test-Restore & Duplicate Tiers, and Self-Test are operational and passing all checks.
 
 ---
 
@@ -47,7 +47,7 @@
 ### Still Open
 
 - [x] **Integrate `modules/diagnostics/diagnostics.sh` with Unified Findings (COMPLETE 2026-12-05):** `diagnostics.sh` calls `init_findings "diagnostics"` / `finalize_findings` and emits `SYSMAINT_DIAG_INVENTORY_OK` (PASS), `SYSMAINT_FIRMWARE_UEFI` or `SYSMAINT_FIRMWARE_BIOS` (INFO) and `SYSMAINT_DIAG_VIRTUALIZED` (INFO, when detected); all are registered in `config/diagnostic_catalog.json`.
-- [ ] **World-writable sensitive paths:** The original Phase 7 roadmap also listed a world-writable sensitive-path scan; it was not part of the approved Phase 7 scope and remains to be added when security posture is extended.
+- [x] **World-writable sensitive paths (COMPLETE 2026-12-05):** `check_world_writable_paths` scans `/etc`, `/usr/local/bin` and `/usr/local/sbin` with a bounded `-xdev -maxdepth 3` find that skips symlinks and sticky-bit directories, emitting `SYSMAINT_SECURITY_WORLD_WRITABLE_OK` (PASS) or `SYSMAINT_SECURITY_WORLD_WRITABLE` (WARN, Level 4 manual guidance).
 
 ### Active Issues Identified in Phase 5 Analysis
 
@@ -62,9 +62,11 @@
 9. (closed) `set -o pipefail` hygiene is complete for all audit modules.
 10. [x] **Phase 8 — Backup Restore Verification & Duplicate Tiered Classification (COMPLETE 2026-12-05):** `backup.sh` adds `sysmaint backup test-restore ARCHIVE`, which validates the archive exists and is readable, checks a `.sha256` sidecar when present, verifies gzip integrity, reuses the new `archive_members_are_safe` helper (absolute/`..` member rejection) before extracting into an isolated `mktemp -d` staging directory under `/tmp`, verifies the extracted file count, total content size and readability, and removes the staging directory both immediately and through the `STAGING_DIR` EXIT trap. `duplicate_scan.py` classifies every group into `Tier 1` (same filename, same folder, or Downloads/staging copies), `Tier 2` (cross-directory duplicates) and `Tier 3` (hidden/system paths, highest precedence) in both TXT and CSV reports, exposes `classify_tier`/`deletion_plan` guards, and adds an explicit `--clean`/`--review` Level 2 mode that previews each group, requires an interactive `y`, re-verifies hashes before deleting, and never removes the last verified copy (it refuses a non-interactive stdin entirely). `storage_audit.sh` reports the tier breakdown when the latest CSV carries a `Tier` column and notes pre-tier reports otherwise. `sysmaint` help documents `backup test-restore ARCHIVE` and `duplicates --clean`. No new catalog IDs. Verified: validate-catalog 93; selftest 78/78; test_structure 118/118; `./sysmaint backup test-restore` on a synthetic 6-member archive verified checksum/gzip/structure, extracted 3 readable non-empty files and left 0 staging directories behind, while a corrupted archive was rejected; a synthetic three-group scan reported exactly one group per tier with the `Tier` column in CSV; `--clean` with a non-interactive stdin exited non-zero with zero files deleted; `sysmaint storage` exit 0 on the existing pre-tier report (falls back to the untiered message).
 
+11. [x] **Wrap-Up — World-Writable Sensitive Paths & Documentation Refresh (COMPLETE 2026-12-05):** Closing the last Phase 7 item, `security_audit.sh` gained `check_world_writable_paths`: a bounded read-only `find` over `/etc`, `/usr/local/bin` and `/usr/local/sbin` (`-xdev`, `-maxdepth 3`, symlinks and sticky-bit directories like `/tmp` skipped) that emits `SYSMAINT_SECURITY_WORLD_WRITABLE_OK` (PASS) or `SYSMAINT_SECURITY_WORLD_WRITABLE` (WARN, Level 4 manual permission review with no executable command). Two new catalog entries bring the total to 95, and a `SYSMAINT_SECURITY_NO_AUTORUN` guard lets `selftest` source the module and unit-test `world_writable_entries` against synthetic world-writable/sticky/symlink fixtures. `SystemMaintenance_in_txt/` had not been touched since the baseline commit, so all 24 mirrored `.txt` files were regenerated from their live sources and both `SystemMaintenance_Tree.txt` copies were rebuilt as a tracked-file tree (22 directories, 53 files); this repository has never contained a `README.md`, so no README update applied. Verified: `validate-catalog` 95; `selftest` 82/82; `test_structure.sh` 122/122; `sysmaint security` exit 0 with the new section `[PASS]`; full `sysmaint overview` exit 0 (`32 Passed | 1 Info | 6 Notice | 2 Warnings | 0 Critical | 1 Actionable`).
+
 ### Exact Next Step
 
-Phase 8 is complete. Phase 9 (hardware/thermal audits) remains **deferred** by the standing user directive, and the only remaining approved-roadmap item is the world-writable sensitive-path scan (deferred from the Phase 7 scope). Await user direction before starting either.
+Phase 8 and the Phase 7 close-out (world-writable sensitive-path scan plus documentation/mirror refresh) are complete. Phase 9 (hardware/thermal audits) remains **deferred** by the standing user directive, and no approved-roadmap items are open. Await user direction before starting Phase 9.
 
 ---
 
@@ -80,7 +82,7 @@ Phase 8 is complete. Phase 9 (hardware/thermal audits) remains **deferred** by t
 
 ### Phase 7 — Network & Security Posture Expansion — COMPLETE 2026-12-05
 - **Network:** Listening-socket exposure classification (localhost-only vs. externally bound, `ss -tulnp`, multicast skipped) with an `ALLOWED_EXTERNAL_PORTS` allowlist (comma-, space- or semicolon-separated) and `SYSMAINT_NET_EXPOSED_PORT` / `SYSMAINT_NET_NO_EXPOSED_PORTS`.
-- **Security:** Pending security updates via read-only `apt-get -s upgrade`, plus privileged-group and critical-config checksum drift against `snapshots/security_baseline.json` (`drift_engine.py security-drift`). World-writable sensitive paths remain deferred.
+  - **Security:** Pending security updates via read-only `apt-get -s upgrade`, privileged-group and critical-config checksum drift against `snapshots/security_baseline.json` (`drift_engine.py security-drift`), and — added in the Phase 7 close-out (Step 11) — a bounded world-writable sensitive-path scan.
 
 ### Phase 8 — Backup Restore Verification & Duplicate Tiered Classification — COMPLETE 2026-12-05
 - **Backup:** `sysmaint backup test-restore ARCHIVE` validates existence/readability, the `.sha256` sidecar (when present), gzip integrity and safe tar members, then extracts into an isolated `/tmp` staging directory, verifies extracted count/size/readability, and removes the staging directory via the EXIT trap. Nothing is restored to its original location.

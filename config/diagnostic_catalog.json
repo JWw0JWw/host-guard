@@ -1035,6 +1035,35 @@
         "dry_run": null,
         "verify": "python3 \"$HOME/SystemMaintenance/lib/drift_engine.py\" security-drift"
       }
+    },
+    "SYSMAINT_SECURITY_WORLD_WRITABLE_OK": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "No unexpected world-writable files in sensitive paths",
+      "significance": "World-writable entries under /etc or /usr/local/{bin,sbin} would let any local user modify privileged executables or configuration.",
+      "diagnostics": [
+        "find /etc /usr/local/bin /usr/local/sbin -xdev -maxdepth 3 -perm -0002 ! -type l -print",
+        "sysmaint security"
+      ]
+    },
+    "SYSMAINT_SECURITY_WORLD_WRITABLE": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "World-writable file or non-sticky directory in a sensitive path",
+      "significance": "A world-writable file or directory can be modified by any local user; in sensitive paths that can escalate to code execution or configuration tampering.",
+      "diagnostics": [
+        "find /etc /usr/local/bin /usr/local/sbin -xdev -maxdepth 3 -perm -0002 ! -type l -exec ls -ld {} +",
+        "namei -l /path/to/flagged/entry",
+        "sysmaint security"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Review each entry with its owning package or application before changing permissions. Only remove the world-writable bit (chmod o-w PATH) once you have confirmed nothing depends on it; a legitimate shared drop directory should get sticky-bit protection (chmod +t PATH) instead. Never auto-fix privilege bits.",
+        "description": "Manual privilege/permission review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "find /etc /usr/local/bin /usr/local/sbin -xdev -maxdepth 3 -perm -0002 ! -type l -print"
+      }
     }
   }
 }

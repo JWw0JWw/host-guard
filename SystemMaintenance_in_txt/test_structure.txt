@@ -124,10 +124,30 @@ for command in test selftest health boot network storage duplicates backup secur
     check_command "$command"
 done
 
+# sysmaint test must be a thin alias for selftest.
+if awk '/^[[:space:]]*test\)/,/;;/' "$ROOT/sysmaint" | grep -q 'modules/selftest/selftest.sh'; then
+    pass "sysmaint test aliases selftest"
+else
+    fail "sysmaint test does not alias selftest"
+fi
+
 # Maintenance action registration.
 for action in clean-cache autoremove journal-clean temp-clean clean-reports update-index upgrade; do
     check_action "$action"
 done
+
+# Unified findings engine investigation rendering.
+if python3 "$ROOT/lib/findings_engine.py" render-investigate SYSMAINT_APT_CACHE_LARGE >/dev/null 2>&1; then
+    pass "Findings engine render-investigate supports catalog lookups"
+else
+    fail "Findings engine render-investigate catalog lookup"
+fi
+
+if python3 "$ROOT/lib/findings_engine.py" render-investigate SYSMAINT_NOT_A_REAL_ID >/dev/null 2>&1; then
+    fail "Findings engine render-investigate accepts unknown Finding ID"
+else
+    pass "Findings engine render-investigate rejects unknown Finding ID"
+fi
 
 # Diagnostic catalog validation.
 if python3 "$ROOT/lib/findings_engine.py" validate-catalog "$ROOT/config/diagnostic_catalog.json" >/dev/null 2>&1; then
@@ -142,6 +162,135 @@ if bash "$ROOT/modules/maintenance/maintenance_actions.sh" clean-cache --help >/
 else
     pass "Extra action arguments rejected safely"
 fi
+
+if bash "$ROOT/modules/maintenance/maintenance_actions.sh" clean-reports --bogus >/dev/null 2>&1; then
+    fail "Unknown clean-reports option rejected"
+else
+    pass "Unknown clean-reports option rejected"
+fi
+
+# Opt-in Level 1 automation must stay disabled by default.
+if grep -q '^AUTO_CLEAN_EXPIRED_REPORTS=false$' "$ROOT/config/settings.conf"; then
+    pass "AUTO_CLEAN_EXPIRED_REPORTS defaults to false"
+else
+    fail "AUTO_CLEAN_EXPIRED_REPORTS default is not false"
+fi
+
+# Maintenance actions must read tier/verify metadata from the catalog engine.
+if python3 "$ROOT/lib/findings_engine.py" get-remediation SYSMAINT_EXPIRED_REPORTS >/dev/null 2>&1; then
+    pass "Findings engine exposes catalog remediation metadata"
+else
+    fail "Findings engine get-remediation unavailable"
+fi
+
+# Boot audit categorization guards.
+if grep -q '^set -o pipefail$' "$ROOT/modules/boot/boot_audit.sh"; then
+    pass "Boot audit enables pipefail"
+else
+    fail "Boot audit does not enable pipefail"
+fi
+
+if grep -q "grep -v '\^-- '" "$ROOT/modules/boot/boot_audit.sh"; then
+    pass "Boot audit ignores journalctl -- No entries -- hints"
+else
+    fail "Boot audit does not filter journalctl hint lines"
+fi
+
+if grep -q 'SYSMAINT_JOURNAL_ERRORS' "$ROOT/modules/health/health_check.sh"; then
+    fail "Health module duplicates boot journal categorization"
+else
+    pass "Health module leaves journal categorization to boot audit"
+fi
+
+if grep -q 'DUPLICATE_SCAN_DIR' "$ROOT/sysmaint" \
+    && grep -q 'DUPLICATE_MIN_SIZE_MIB' "$ROOT/sysmaint"; then
+    pass "Duplicate scan CLI honors DUPLICATE_* settings"
+else
+    fail "Duplicate scan CLI ignores DUPLICATE_* settings"
+fi
+
+if grep -q '^JOURNAL_WARN_DISTINCT_SIGNATURES=8$' "$ROOT/config/settings.conf" \
+    && grep -q 'JOURNAL_WARN_DISTINCT_SIGNATURES' "$ROOT/modules/boot/boot_audit.sh"; then
+    pass "Journal WARN threshold is configurable and used by boot audit"
+else
+    fail "Journal WARN threshold is not wired through settings"
+fi
+
+if grep -q 'init_findings "diagnostics"' "$ROOT/modules/diagnostics/diagnostics.sh" \
+    && grep -q '^finalize_findings$' "$ROOT/modules/diagnostics/diagnostics.sh"; then
+    pass "Diagnostics module participates in the unified findings engine"
+else
+    fail "Diagnostics module is not wired into the findings engine"
+fi
+
+for module in diagnostics health boot network storage security packages maintenance; do
+    script="$ROOT/modules/$module"
+    if [[ "$module" == "maintenance" ]]; then
+        script="$script/maintenance_audit.sh"
+    elif [[ "$module" == "storage" ]]; then
+        script="$script/storage_audit.sh"
+    elif [[ "$module" == "packages" ]]; then
+        script="$script/package_audit.sh"
+    elif [[ "$module" != "diagnostics" ]]; then
+        script="$script/${module}_audit.sh"
+        if [[ "$module" == "health" ]]; then
+            script="$ROOT/modules/health/health_check.sh"
+        fi
+    else
+        script="$script/diagnostics.sh"
+    fi
+
+    if grep -q '^set -o pipefail$' "$script"; then
+        pass "$module audit enables pipefail"
+    else
+        fail "$module audit does not enable pipefail"
+    fi
+done
+
+if grep -q '^ALLOWED_EXTERNAL_PORTS=' "$ROOT/config/settings.conf" \
+    && grep -q 'check_listening_exposure' "$ROOT/modules/network/network_audit.sh"; then
+    pass "Network audit uses the external-port allowlist"
+else
+    fail "Network audit does not use the external-port allowlist"
+fi
+
+if grep -q 'check_security_updates' "$ROOT/modules/security/security_audit.sh" \
+    && grep -q 'security-drift' "$ROOT/lib/drift_engine.py"; then
+    pass "Security audit is wired to updates and drift checks"
+else
+    fail "Security audit is not wired to Phase 7 checks"
+fi
+
+if grep -q 'check_world_writable_paths' "$ROOT/modules/security/security_audit.sh" \
+    && grep -q -- '-xdev' "$ROOT/modules/security/security_audit.sh" \
+    && grep -q -- '-maxdepth' "$ROOT/modules/security/security_audit.sh"; then
+    pass "Security audit scans world-writable paths with bounded find"
+else
+    fail "Security audit misses the bounded world-writable scan"
+fi
+
+if grep -q -- '! -type l' "$ROOT/modules/security/security_audit.sh" \
+    && grep -q -- '-perm -1000' "$ROOT/modules/security/security_audit.sh"; then
+    pass "World-writable scan skips symlinks and sticky directories"
+else
+    fail "World-writable scan misses symlink or sticky-directory exclusions"
+fi
+
+for finding in SYSMAINT_KERNEL_MEMORY_PRESSURE SYSMAINT_KERNEL_STORAGE_ERRORS \
+    SYSMAINT_KERNEL_HARDWARE_ERRORS SYSMAINT_BOOT_MOUNT_ERRORS \
+    SYSMAINT_BOOT_UNIT_FAILURES SYSMAINT_JOURNAL_RECURRING_ERRORS \
+    SYSMAINT_NET_EXPOSED_PORT SYSMAINT_NET_NO_EXPOSED_PORTS \
+    SYSMAINT_SECURITY_UPDATES_PENDING SYSMAINT_SECURITY_UPDATES_NONE \
+    SYSMAINT_SECURITY_GROUPS_BASELINE SYSMAINT_SECURITY_GROUPS_OK \
+    SYSMAINT_SECURITY_GROUP_DRIFT     SYSMAINT_SECURITY_CONFIG_BASELINE \
+    SYSMAINT_SECURITY_CONFIG_OK SYSMAINT_SECURITY_CONFIG_DRIFT \
+    SYSMAINT_SECURITY_WORLD_WRITABLE_OK SYSMAINT_SECURITY_WORLD_WRITABLE; do
+    if grep -q "\"$finding\"" "$ROOT/config/diagnostic_catalog.json"; then
+        pass "Catalog registers $finding"
+    else
+        fail "Catalog missing $finding"
+    fi
+done
 
 if bash "$ROOT/modules/diagnostics/diagnostics.sh" --help >/dev/null 2>&1; then
     pass "Diagnostics help executes"
@@ -159,6 +308,41 @@ if bash "$ROOT/modules/backup/backup.sh" verify "$ROOT/nonexistent-backup.tar.gz
     fail "Backup verification rejects missing archive"
 else
     pass "Backup verification rejects missing archive"
+fi
+
+if grep -q 'test-restore' "$ROOT/modules/backup/backup.sh" \
+    && grep -q 'mktemp -d' "$ROOT/modules/backup/backup.sh" \
+    && grep -q 'STAGING_DIR' "$ROOT/modules/backup/backup.sh"; then
+    pass "Backup test-restore stages extraction and cleans up"
+else
+    fail "Backup test-restore staging or cleanup missing"
+fi
+
+if bash "$ROOT/modules/backup/backup.sh" test-restore "$ROOT/nonexistent-backup.tar.gz" >/dev/null 2>&1; then
+    fail "Backup test-restore accepts a missing archive"
+else
+    pass "Backup test-restore rejects a missing archive"
+fi
+
+if grep -q 'test-restore ARCHIVE' "$ROOT/sysmaint" \
+    && grep -q 'test-restore ARCHIVE' "$ROOT/modules/backup/backup.sh"; then
+    pass "CLI help documents backup test-restore"
+else
+    fail "CLI help does not document backup test-restore"
+fi
+
+if grep -q 'classify_tier' "$ROOT/modules/storage/duplicate_scan.py" \
+    && grep -q 'deletion_plan' "$ROOT/modules/storage/duplicate_scan.py" \
+    && grep -q -- '--clean' "$ROOT/modules/storage/duplicate_scan.py"; then
+    pass "Duplicate scanner classifies tiers with a last-copy cleanup guard"
+else
+    fail "Duplicate scanner lacks tier classification or cleanup guard"
+fi
+
+if grep -q 'Tier 3' "$ROOT/modules/storage/storage_audit.sh"; then
+    pass "Storage audit summarizes the duplicate tier breakdown"
+else
+    fail "Storage audit misses the duplicate tier breakdown"
 fi
 
 # Final results.

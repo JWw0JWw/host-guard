@@ -50,14 +50,14 @@ Available commands:
 
     help          Display help
     version       Display toolkit version
-    test          Test toolkit foundation and diagnostic catalog
+    test          Alias for selftest (foundation, integrity, catalog)
     selftest	  Run full toolkit self-test and integrity verification
     health        Run system health check
     boot		  Read-only boot, kernel, and crash analysis
     network		  Read-only network gateway, DNS, and interface error audit
     storage       Run storage audit
-    duplicates    Find duplicate files (read-only)
-    backup        Create, list, and verify backups
+    duplicates    Find duplicate files (read-only; --clean to review)
+    backup        Create, list, verify, and test-restore backups
     security      Read-only security baseline audit
     packages      Read-only package inventory and database audit
     diagnostics   Read-only system hardware and environment inventory
@@ -81,6 +81,8 @@ Examples:
     sysmaint duplicates
     sysmaint backup inspect
     sysmaint backup create DESTINATION project
+    sysmaint backup test-restore ARCHIVE
+    sysmaint duplicates --clean
     sysmaint security
     sysmaint packages
     sysmaint diagnostics
@@ -90,7 +92,7 @@ Examples:
     sysmaint overview
     sysmaint overview diff
     sysmaint trends
-    sysmaint compare
+    sysmaint changes
     sysmaint investigate
 
 Project location:
@@ -105,57 +107,6 @@ HELP
 
 show_version() {
     printf 'Sysmaint version %s\n' "$SYSMAINT_VERSION"
-}
-
-# ------------------------------------------------------------
-# Foundation test
-# ------------------------------------------------------------
-
-foundation_test() {
-    banner
-    section "Foundation Test"
-
-    info "Toolkit root: $SYSMAINT_ROOT"
-    info "Log file: $SYSMAINT_LOG_FILE"
-
-    [[ -d "$SYSMAINT_ROOT" ]] \
-        && success "Project directory exists" \
-        || error "Project directory missing"
-
-    [[ -f "$SYSMAINT_CONFIG" ]] \
-        && success "Configuration file exists" \
-        || warning "Configuration file missing"
-
-    command_exists bash \
-        && success "Bash is available" \
-        || error "Bash is unavailable"
-
-    command_exists python3 \
-        && success "Python 3 is available" \
-        || error "Python 3 is unavailable"
-    command_exists apt \
-        && success "APT package manager detected" \
-        || warning "APT package manager not detected"
-
-    command_exists systemctl \
-        && success "systemctl detected" \
-        || warning "systemctl not detected"
-
-    [[ -w "$SYSMAINT_LOG_FILE" ]] \
-        && success "Log file is writable" \
-        || error "Log file is not writable"
-
-    if [[ -f "$SYSMAINT_FINDINGS_ENGINE" ]] && command_exists python3; then
-        if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$SYSMAINT_CATALOG_FILE" >/dev/null 2>&1; then
-            success "Diagnostic catalog and findings engine validated"
-        else
-            error "Diagnostic catalog validation failed"
-        fi
-    else
-        error "Findings engine missing: $SYSMAINT_FINDINGS_ENGINE"
-    fi
-
-    section "Foundation Test Complete"
 }
 
 # ------------------------------------------------------------
@@ -200,10 +151,10 @@ case "${1:-help}" in
         ;;
 
     test)
-        foundation_test
+        bash "$SYSMAINT_ROOT/modules/selftest/selftest.sh" "${@:2}"
         ;;
 	selftest)
-		bash "$SYSMAINT_ROOT/modules/selftest/selftest.sh" "{@:2}"
+		bash "$SYSMAINT_ROOT/modules/selftest/selftest.sh" "${@:2}"
 		;;
 		
     health)
@@ -223,7 +174,15 @@ case "${1:-help}" in
         ;;
 
     duplicates)
-        python3 "$SYSMAINT_ROOT/modules/storage/duplicate_scan.py" "${@:2}"
+        # Honor DUPLICATE_* settings; explicit CLI flags still override
+        # them because argparse keeps the last occurrence of a flag.
+        if [[ -f "$SYSMAINT_ROOT/config/settings.conf" ]]; then
+            source "$SYSMAINT_ROOT/config/settings.conf"
+        fi
+        python3 "$SYSMAINT_ROOT/modules/storage/duplicate_scan.py" \
+            --scan-dir "${DUPLICATE_SCAN_DIR:-$HOME}" \
+            --min-size-mib "${DUPLICATE_MIN_SIZE_MIB:-1}" \
+            "${@:2}"
         ;;
 
     overview)

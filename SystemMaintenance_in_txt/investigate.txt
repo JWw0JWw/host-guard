@@ -9,7 +9,8 @@
 
 set -o nounset
 
-SYSMAINT_ROOT="$HOME/SystemMaintenance"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SYSMAINT_ROOT/lib/common.sh"
 
@@ -23,7 +24,11 @@ show_help() {
 SYSMAINT TARGETED INVESTIGATION ENGINE
 
 Usage:
-    sysmaint investigate <topic | SYSMAINT_FINDING_ID> [extra_arg]
+    sysmaint investigate <topic | SYSMAINT_FINDING_ID> [KEY=VALUE | unit]
+
+Context substitution:
+    Diagnostic and remediation commands use {KEY} placeholders. Pass
+    KEY=VALUE pairs to substitute them, or a bare value to set UNIT.
 
 Topics:
     storage     Filesystem capacity, inode hotspots, mounts, and large directories
@@ -37,6 +42,7 @@ Examples:
     sysmaint investigate storage
     sysmaint investigate services
     sysmaint investigate SYSMAINT_ZOMBIE_PROCESSES_FOUND
+    sysmaint investigate SYSMAINT_SERVICE_FAILURE UNIT=apport-autoreport.service
     sysmaint investigate SYSMAINT_SERVICE_FAILURE apport-autoreport.service
 HELP
 }
@@ -47,47 +53,23 @@ HELP
 
 investigate_finding_id() {
     local fid="$1"
-    local extra="${2:-}"
+    local target="${2:-}"
 
     section "Catalog Lookup: $fid"
 
-    python3 - "$SYSMAINT_CATALOG_FILE" "$fid" "$extra" <<'PY'
-import json, sys
-from pathlib import Path
-
-cat_path = Path(sys.argv[1])
-fid = sys.argv[2]
-extra = sys.argv[3]
-
-if not cat_path.is_file():
-    print("[FAIL] Diagnostic catalog not found.")
-    sys.exit(1)
-
-data = json.loads(cat_path.read_text(encoding="utf-8")).get("findings", {})
-entry = data.get(fid)
-if not entry:
-    print(f"[FAIL] Unknown Finding ID: {fid}")
-    sys.exit(1)
-
-print(f"Category     : {entry.get('category', 'unknown')}")
-print(f"Severity     : {entry.get('default_severity', 'INFO')}")
-print(f"Title        : {entry.get('title', '')}")
-print(f"Significance : {entry.get('significance', '')}")
-
-diags = entry.get("diagnostics", [])
-if diags:
-    print("\nRecommended Diagnostic Commands:")
-    for idx, cmd in enumerate(diags, 1):
-        if extra:
-            cmd = cmd.replace("{UNIT}", extra)
-        print(f"  {idx}. {cmd}")
-
-rem = entry.get("remediation")
-if rem:
-    print(f"\nGuided Remediation (Level {rem.get('level', 2)}):")
-    print(f"  Action  : {rem.get('description', '')}")
-    print(f"  Command : {rem.get('command', '')}")
-PY
+    # Delegate catalog lookup, {KEY} substitution, and formatting to the
+    # unified findings engine. A bare value preserves the historical
+    # behavior of being treated as the UNIT placeholder.
+    if [[ -z "$target" ]]; then
+        python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate \
+            "$fid" --catalog "$SYSMAINT_CATALOG_FILE"
+    elif [[ "$target" == *=* ]]; then
+        python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate \
+            "$fid" "$target" --catalog "$SYSMAINT_CATALOG_FILE"
+    else
+        python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate \
+            "$fid" "UNIT=$target" --catalog "$SYSMAINT_CATALOG_FILE"
+    fi
 }
 
 # ------------------------------------------------------------
@@ -204,7 +186,11 @@ case "$target" in
         ;;
     SYSMAINT_*)
         banner
-        investigate_finding_id "$target" "$extra_arg"
+        # Propagate catalog lookup failures (missing catalog or unknown ID)
+        # instead of silently continuing with a zero exit status.
+        if ! investigate_finding_id "$target" "$extra_arg"; then
+            exit 1
+        fi
         case "$target" in
             SYSMAINT_DISK_*|SYSMAINT_INODE_*|SYSMAINT_LARGE_*|SYSMAINT_OLD_DOWNLOADS*|SYSMAINT_MOUNTS_*|SYSMAINT_RO_MOUNT*|SYSMAINT_FSTAB_*|SYSMAINT_TREND_DISK*)
                 investigate_storage

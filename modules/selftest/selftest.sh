@@ -697,6 +697,66 @@ PY
     rm -rf -- "$workdir"
 }
 
+test_security_world_writable() {
+    section "12. World-Writable Sensitive-Path Scan"
+
+    local security_module="$SYSMAINT_ROOT/modules/security/security_audit.sh"
+
+    if grep -q 'check_world_writable_paths' "$security_module" \
+        && grep -q 'world_writable_entries' "$security_module"; then
+        record_pass "Security audit defines a world-writable sensitive-path scan"
+    else
+        record_fail "Security audit misses the world-writable sensitive-path scan"
+    fi
+
+    if grep -q -- '-xdev' "$security_module" \
+        && grep -q -- '-maxdepth' "$security_module" \
+        && grep -q -- '! -type l' "$security_module" \
+        && grep -q -- '-perm -1000' "$security_module"; then
+        record_pass "World-writable scan is bounded and skips symlinks/sticky dirs"
+    else
+        record_fail "World-writable scan bounds or exclusions are missing"
+    fi
+
+    if grep -q 'SYSMAINT_SECURITY_WORLD_WRITABLE_OK' "$security_module" \
+        && grep -q 'SYSMAINT_SECURITY_WORLD_WRITABLE"' "$security_module"; then
+        record_pass "World-writable findings emit registered catalog IDs"
+    else
+        record_fail "World-writable findings are not registered with the catalog"
+    fi
+
+    local workdir shared output
+    workdir=$(mktemp -d "/tmp/sysmaint_worldwritable.XXXXXX")
+    shared=$(mktemp "/tmp/sysmaint_secfindings.XXXXXX")
+
+    printf 'world-writable\n' > "$workdir/world.txt"
+    chmod 666 "$workdir/world.txt"
+    printf 'owner-only\n' > "$workdir/private.txt"
+    chmod 644 "$workdir/private.txt"
+    mkdir -p "$workdir/shared" "$workdir/drop"
+    chmod 0777 "$workdir/shared"
+    chmod 1777 "$workdir/drop"
+    ln -sfn "$workdir/world.txt" "$workdir/link.txt"
+
+    output=$(SYSMAINT_SECURITY_NO_AUTORUN=1 \
+        SYSMAINT_SHARED_FINDINGS_FILE="$shared" \
+        bash -c 'source "$1"; world_writable_entries "$2"' \
+        _ "$security_module" "$workdir" 2>/dev/null || true)
+
+    if [[ "$output" == *"$workdir/world.txt"* ]] \
+        && [[ "$output" == *"$workdir/shared"* ]] \
+        && [[ "$output" != *"$workdir/private.txt"* ]] \
+        && [[ "$output" != *"$workdir/drop"* ]] \
+        && [[ "$output" != *"$workdir/link.txt"* ]]; then
+        record_pass "World-writable helper flags unsafe entries and ignores safe ones"
+    else
+        record_fail "World-writable helper misclassified fixtures: $output"
+    fi
+
+    chmod -R u+rwX "$workdir" 2>/dev/null || true
+    rm -rf -- "$workdir" "$shared"
+}
+
 # ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
@@ -713,6 +773,7 @@ test_module_wiring
 test_phase7_posture
 test_phase8_backup_test_restore
 test_phase8_duplicate_tiers
+test_security_world_writable
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

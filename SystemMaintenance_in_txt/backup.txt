@@ -14,8 +14,9 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SYSMAINT_ROOT/lib/common.sh"
 source "$SYSMAINT_ROOT/config/settings.conf"
 
-# Temporary files created by this module.
+# Temporary files and extraction staging created by this module.
 TEMP_FILES=()
+STAGING_DIR=""
 
 cleanup_temporary_files() {
     local file
@@ -25,6 +26,10 @@ cleanup_temporary_files() {
             rm -f -- "$file"
         fi
     done
+
+    if [[ -n "$STAGING_DIR" && -d "$STAGING_DIR" ]]; then
+        rm -rf -- "$STAGING_DIR"
+    fi
 }
 
 trap cleanup_temporary_files EXIT
@@ -70,7 +75,12 @@ Commands:
 
     verify
         Verify a backup archive's SHA-256 checksum, gzip integrity,
-        and tar archive structure.
+        and tar archive structure. Nothing is extracted.
+
+    test-restore ARCHIVE
+        Fully extract an archive into an isolated staging directory
+        under /tmp, verify the extracted files are readable and
+        non-empty, then remove the staging directory.
 
 Safety:
     - Destination must already exist.
@@ -80,8 +90,9 @@ Safety:
     - Existing backup files are never overwritten.
     - Temporary incomplete archives are removed on normal exit.
 
-Restoration will be added after backup creation and verification
-have been validated.
+Test-restore never replaces live files: it extracts into an
+isolated temporary staging directory under /tmp, verifies the
+result, and removes the staging directory automatically.
 
 HELP
 }
@@ -459,6 +470,37 @@ backup_list() {
 }
 
 # ------------------------------------------------------------
+# Verify archive members before any extraction
+# ------------------------------------------------------------
+
+archive_members_are_safe() {
+    local archive="$1"
+
+    tar -tzf "$archive" 2>/dev/null |
+        awk '
+            /^\// { unsafe = 1 }
+
+            {
+                path = $0
+
+                if (path ~ /(^|\/)\.\.($|\/)/) {
+                    unsafe = 1
+                }
+
+                count++
+            }
+
+            END {
+                if (unsafe || count == 0) {
+                    exit 1
+                }
+
+                printf "%d\n", count
+            }
+        '
+}
+
+# ------------------------------------------------------------
 # Verify archive and checksum
 # ------------------------------------------------------------
 
@@ -509,36 +551,145 @@ backup_verify() {
     fi
 
     # Verify tar structure and reject unsafe member paths.
-    if tar -tzf "$archive" 2>/dev/null |
-        awk '
-            /^\// { unsafe = 1 }
+    local member_count
 
-            {
-                path = $0
-
-                if (path ~ /(^|\/)\.\.($|\/)/) {
-                    unsafe = 1
-                }
-
-                count++
-            }
-
-            END {
-                if (unsafe || count == 0) {
-                    exit 1
-                }
-
-                printf "Archive members inspected: %d\n", count
-            }
-        '
-    then
-        success "Tar archive structure verified."
-    else
+    if ! member_count=$(archive_members_are_safe "$archive"); then
         error "Tar archive is invalid, empty, or contains unsafe paths."
         return 1
     fi
 
+    success "Tar archive structure verified (${member_count} members)."
+
     info "Verification completed. No files were extracted or restored."
+}
+
+# ------------------------------------------------------------
+# Test-restore: extract and verify in an isolated staging area
+# ------------------------------------------------------------
+
+backup_test_restore() {
+    local archive_input="$1"
+    local archive
+    local archive_directory
+    local checksum_file
+
+    local member_count
+    local staging
+    local extracted_count
+    local unreadable_count
+    local total_bytes
+    local extracted_file
+
+    if ! archive=$(realpath -e -- "$archive_input" 2>/dev/null); then
+        error "Archive does not exist: $archive_input"
+        return 1
+    fi
+
+    if [[ ! -f "$archive" || ! -r "$archive" || "$archive" != *.tar.gz ]]; then
+        error "Expected a readable .tar.gz archive."
+        return 1
+    fi
+
+    section "Backup Test-Restore"
+
+    archive_directory=$(dirname -- "$archive")
+    checksum_file="$archive.sha256"
+
+    # Verify the SHA-256 sidecar before touching the archive contents.
+    if [[ -f "$checksum_file" ]]; then
+        if (
+            cd -- "$archive_directory" &&
+            sha256sum -c "$(basename -- "$checksum_file")"
+        ); then
+            success "SHA-256 checksum verified."
+        else
+            error "SHA-256 checksum verification failed."
+            return 1
+        fi
+    else
+        warning "No SHA-256 sidecar found; checksum verification skipped."
+    fi
+
+    if gzip -t -- "$archive"; then
+        success "Gzip integrity verified."
+    else
+        error "Gzip integrity verification failed."
+        return 1
+    fi
+
+    if ! member_count=$(archive_members_are_safe "$archive"); then
+        error "Tar archive is invalid, empty, or contains unsafe paths."
+        return 1
+    fi
+
+    success "Tar archive structure verified (${member_count} members)."
+
+    # Extract only into an isolated staging directory under /tmp.
+    if ! staging=$(mktemp -d "${TMPDIR:-/tmp}/sysmaint-restore.XXXXXX"); then
+        error "Could not create an isolated staging directory."
+        return 1
+    fi
+
+    STAGING_DIR="$staging"
+
+    if ! tar \
+        --extract \
+        --gzip \
+        --file="$archive" \
+        --directory="$staging" \
+        --no-same-owner \
+        --no-same-permissions \
+        --no-overwrite-dir
+    then
+        error "Archive extraction failed."
+        return 1
+    fi
+
+    extracted_count=$(
+        find "$staging" -type f 2>/dev/null | wc -l || true
+    )
+
+    total_bytes=$(
+        find "$staging" -type f -printf '%s\n' 2>/dev/null |
+            awk '{ total += $1 } END { print total + 0 }' || true
+    )
+
+    unreadable_count=0
+
+    while IFS= read -r extracted_file; do
+        if [[ ! -r "$extracted_file" ]]; then
+            ((unreadable_count += 1))
+        fi
+    done < <(find "$staging" -type f 2>/dev/null || true)
+
+    info "Archive members listed: ${member_count}"
+    info "Files extracted: ${extracted_count}"
+    info "Extracted content size: $(numfmt --to=iec --suffix=B "${total_bytes:-0}")"
+
+    if (( extracted_count == 0 )); then
+        error "No regular files were extracted from the archive."
+        return 1
+    fi
+
+    if (( total_bytes == 0 )); then
+        error "Every extracted file is empty; the archive has no content."
+        return 1
+    fi
+
+    if (( unreadable_count > 0 )); then
+        error "Extracted files are not readable: ${unreadable_count}"
+        return 1
+    fi
+
+    success "All ${extracted_count} extracted file(s) are readable and non-empty."
+
+    rm -rf -- "$staging"
+    STAGING_DIR=""
+
+    section "Test-Restore Complete"
+
+    success "The archive was extracted and verified in isolation."
+    info "No files were restored to their original locations."
 }
 
 # ------------------------------------------------------------
@@ -594,6 +745,16 @@ case "${1:-help}" in
 
         sysmaint_init
         backup_verify "$2"
+        ;;
+
+    test-restore)
+        if (( $# != 2 )); then
+            error "Usage: sysmaint backup test-restore ARCHIVE"
+            exit 2
+        fi
+
+        sysmaint_init
+        backup_test_restore "$2"
         ;;
 
     *)

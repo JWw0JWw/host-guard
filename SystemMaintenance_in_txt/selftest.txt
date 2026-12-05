@@ -8,8 +8,10 @@
 # ============================================================
 
 set -o nounset
+set -o pipefail
 
-SYSMAINT_ROOT="$HOME/SystemMaintenance"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SYSMAINT_ROOT/lib/common.sh"
 
@@ -126,6 +128,79 @@ PY
         record_fail "Unregistered finding IDs found in modules:"
         printf '%s\n' "$missing_ids"
     fi
+
+    local declared_placeholders
+    declared_placeholders=$(python3 "$SYSMAINT_FINDINGS_ENGINE" \
+        list-placeholders "$SYSMAINT_CATALOG_FILE" 2>/dev/null | tr '\n' ' ' || true)
+    if [[ -n "$declared_placeholders" ]]; then
+        record_pass "Catalog placeholder schema declares: ${declared_placeholders% }"
+    else
+        record_fail "Catalog placeholder schema is missing or empty"
+    fi
+
+    local tmp_catalog
+    tmp_catalog=$(mktemp "/tmp/sysmaint_catalog.XXXXXX")
+    python3 - "$SYSMAINT_CATALOG_FILE" "$tmp_catalog" <<'PY'
+import json, sys
+from pathlib import Path
+
+source = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+first_id = next(iter(source["findings"]))
+source["findings"][first_id].setdefault("diagnostics", []).append(
+    "echo {UNDECLARED_PLACEHOLDER_CHECK}"
+)
+Path(sys.argv[2]).write_text(json.dumps(source), encoding="utf-8")
+PY
+
+    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$tmp_catalog" >/dev/null 2>&1; then
+        record_fail "Catalog validation accepted an undeclared {PLACEHOLDER}"
+    else
+        record_pass "Catalog validation rejects undeclared {PLACEHOLDER}"
+    fi
+    rm -f -- "$tmp_catalog"
+}
+
+# ------------------------------------------------------------
+# 5. record_finding runtime contract
+# ------------------------------------------------------------
+
+test_record_finding_contract() {
+    section "5. record_finding Runtime Contract"
+
+    local probe_file
+    probe_file=$(mktemp "/tmp/sysmaint_contract.XXXXXX")
+
+    if ( export SYSMAINT_SHARED_FINDINGS_FILE="$probe_file"
+         source "$SYSMAINT_ROOT/lib/common.sh"
+         init_findings probe
+         record_finding "BOGUS" "SYSMAINT_DISK_SPACE_OK" "invalid severity"
+    ) >/dev/null 2>&1; then
+        record_fail "Invalid severity was accepted by record_finding"
+    else
+        record_pass "Invalid severity rejected by record_finding"
+    fi
+
+    if ( export SYSMAINT_SHARED_FINDINGS_FILE="$probe_file"
+         source "$SYSMAINT_ROOT/lib/common.sh"
+         init_findings probe
+         record_finding "PASS" "SYSMAINT_NOT_IN_CATALOG" "unregistered ID"
+    ) >/dev/null 2>&1; then
+        record_fail "Unregistered Finding ID was accepted by record_finding"
+    else
+        record_pass "Unregistered Finding ID rejected by record_finding"
+    fi
+
+    if ( export SYSMAINT_SHARED_FINDINGS_FILE="$probe_file"
+         source "$SYSMAINT_ROOT/lib/common.sh"
+         init_findings probe
+         record_finding "PASS" "SYSMAINT_DISK_SPACE_OK" "valid finding"
+    ) >/dev/null 2>&1; then
+        record_pass "Registered Finding ID with valid severity accepted"
+    else
+        record_fail "Valid finding was rejected by record_finding"
+    fi
+
+    rm -f -- "$probe_file"
 }
 
 # ------------------------------------------------------------
@@ -143,14 +218,16 @@ test_findings_engine_pipeline() {
 2026-01-01 00:00:00	selftest	NOTICE	SYSMAINT_APT_CACHE_LARGE	Synthetic actionable notice		
 2026-01-01 00:00:00	selftest	WARN	SYSMAINT_SERVICE_FAILURE	Synthetic unit failure	unit=demo.service	UNIT=demo.service
 2026-01-01 00:00:00	selftest	CRITICAL	SYSMAINT_SECURITY_UID0_EXTRA	Synthetic critical finding	uid0=root,fake	
+2026-01-01 00:00:00	selftest	CRITICAL	SYSMAINT_RO_MOUNT_DETECTED	Synthetic read-only mount		
 EOF
 
-    local counts_out diag_out
+    local counts_out diag_out priority_out actionable_count rendered_actionable
     counts_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
     diag_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview diagnostics "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
+    priority_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview priority "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
     rm -f -- "$tmp_findings"
 
-    if [[ "$counts_out" == "CRITICAL (Immediate Investigation Required)"$'\t'"1"$'\t'"0"$'\t'"1"$'\t'"1"$'\t'"1"$'\t'"1" ]]; then
+    if [[ "$counts_out" == "CRITICAL (Immediate Investigation Required)"$'\t'"1"$'\t'"0"$'\t'"1"$'\t'"1"$'\t'"2"$'\t'"2" ]]; then
         record_pass "Severity ranking, counts, and [ACTIONABLE] detection verified"
     else
         record_fail "Unexpected findings engine counts output: $counts_out"
@@ -161,6 +238,523 @@ EOF
     else
         record_fail "Context placeholder substitution failed in diagnostic output"
     fi
+
+    actionable_count="${counts_out##*$'\t'}"
+    rendered_actionable=$(printf '%s\n' "$diag_out" | grep -cE '^\[(CRITICAL|WARN|NOTICE)\] SYSMAINT_[A-Z0-9_]+ \[ACTIONABLE\]' || true)
+    if [[ "$actionable_count" == "$rendered_actionable" ]]; then
+        record_pass "ACTIONABLE count ($actionable_count) matches rendered actionable diagnostics"
+    else
+        record_fail "ACTIONABLE count ($actionable_count) != rendered actionable diagnostics ($rendered_actionable)"
+    fi
+
+    if [[ "$diag_out" == *"[NOTICE] SYSMAINT_APT_CACHE_LARGE"*"[ACTIONABLE]"* ]]; then
+        record_pass "ACTIONABLE NOTICE rendered in the optional/maintenance section"
+    else
+        record_fail "ACTIONABLE NOTICE missing from diagnostic actions"
+    fi
+
+    if [[ "$priority_out" == *"MANUAL / HIGH-RISK GUIDANCE (LEVEL 4, NOT AUTO-EXECUTED)"* \
+        && "$priority_out" == *"Manual filesystem repair and remount"* \
+        && "$priority_out" == *"Guidance:"* ]]; then
+        record_pass "Level 4 remediation renders as manual guidance"
+    else
+        record_fail "Level 4 manual guidance missing from priority render"
+    fi
+
+    if [[ "$diag_out" != *"SYSMAINT_RO_MOUNT_DETECTED [ACTIONABLE]"* ]]; then
+        record_pass "Level 4 finding is not tagged ACTIONABLE"
+    else
+        record_fail "Level 4 finding was tagged ACTIONABLE"
+    fi
+
+    local investigate_out investigate_ctx_out
+    investigate_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_APT_CACHE_LARGE 2>&1 || true)
+    if [[ "$investigate_out" == *"du -sh /var/cache/apt/archives"* && "$investigate_out" == *"Guided Remediation (Level 2, requires confirmation)"* ]]; then
+        record_pass "render-investigate renders catalog diagnostics and remediation"
+    else
+        record_fail "render-investigate output incomplete: $investigate_out"
+    fi
+
+    investigate_ctx_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_SERVICE_FAILURE UNIT=demo.service 2>&1 || true)
+    if [[ "$investigate_ctx_out" == *"systemctl status demo.service --no-pager -l"* ]]; then
+        record_pass "render-investigate applies {KEY} context substitution"
+    else
+        record_fail "render-investigate context substitution failed"
+    fi
+
+    if python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_NOT_A_REAL_ID >/dev/null 2>&1; then
+        record_fail "render-investigate accepted an unknown Finding ID"
+    else
+        record_pass "render-investigate rejects unknown Finding IDs"
+    fi
+}
+
+# ------------------------------------------------------------
+# 6. Remediation tiers (Level 1-4)
+# ------------------------------------------------------------
+
+test_remediation_tiers() {
+    section "6. Remediation Tiers (Levels 1-4)"
+
+    local manual_out level3_out
+    manual_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_RO_MOUNT_DETECTED 2>&1 || true)
+    if [[ "$manual_out" == *"Guided Remediation (Level 4"* \
+        && "$manual_out" == *"MANUAL ONLY"* \
+        && "$manual_out" != *"Command  :"* ]]; then
+        record_pass "Level 4 renders manual guidance without an executable command"
+    else
+        record_fail "Level 4 rendered an executable command or missed guidance"
+    fi
+
+    level3_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_SERVICE_FAILURE UNIT=demo.service 2>&1 || true)
+    if [[ "$level3_out" == *"Guided Remediation (Level 3, requires confirmation)"* \
+        && "$level3_out" == *"systemctl restart demo.service"* \
+        && "$level3_out" == *"Dry-run  :"* \
+        && "$level3_out" == *"Verify   :"* ]]; then
+        record_pass "Level 3 renders confirmation, dry-run, and verify fields"
+    else
+        record_fail "Level 3 rendering incomplete: $level3_out"
+    fi
+
+    local tier_file tier_counts tier_actionable
+    tier_file=$(mktemp "/tmp/sysmaint_tiers.XXXXXX")
+    printf '2026-01-01 00:00:00\tselftest\tCRITICAL\tSYSMAINT_RO_MOUNT_DETECTED\tSynthetic L4 finding\t\t\n' > "$tier_file"
+    tier_counts=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$tier_file" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
+    rm -f -- "$tier_file"
+    tier_actionable="${tier_counts##*$'\t'}"
+
+    if [[ "$tier_actionable" == "0" ]]; then
+        record_pass "Level 4 finding excluded from ACTIONABLE count"
+    else
+        record_fail "Level 4 finding incremented ACTIONABLE count: $tier_counts"
+    fi
+
+    local bad_level bad_l4_catalog
+    bad_level=$(mktemp "/tmp/sysmaint_badlevel.XXXXXX")
+    bad_l4_catalog=$(mktemp "/tmp/sysmaint_badl4.XXXXXX")
+    python3 - "$SYSMAINT_CATALOG_FILE" "$bad_level" "$bad_l4_catalog" <<'PY'
+import json, sys
+from pathlib import Path
+
+source = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+first_id = next(iter(source["findings"]))
+
+bad_level = json.loads(json.dumps(source))
+bad_level["findings"][first_id]["remediation"] = {
+    "level": 5,
+    "command": "true",
+    "description": "invalid level",
+    "requires_confirm": False,
+    "dry_run": None,
+    "verify": None,
+}
+Path(sys.argv[2]).write_text(json.dumps(bad_level), encoding="utf-8")
+
+bad_l4 = json.loads(json.dumps(source))
+bad_l4["findings"][first_id]["remediation"] = {
+    "level": 4,
+    "command": "true",
+    "guidance": "manual only",
+    "description": "level 4 must not carry a command",
+    "requires_confirm": True,
+    "dry_run": None,
+    "verify": None,
+}
+Path(sys.argv[3]).write_text(json.dumps(bad_l4), encoding="utf-8")
+PY
+
+    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$bad_level" >/dev/null 2>&1; then
+        record_fail "Invalid remediation level 5 accepted"
+    else
+        record_pass "Invalid remediation level 5 rejected"
+    fi
+
+    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$bad_l4_catalog" >/dev/null 2>&1; then
+        record_fail "Level 4 executable command accepted"
+    else
+        record_pass "Level 4 executable command rejected"
+    fi
+
+    rm -f -- "$bad_level" "$bad_l4_catalog"
+}
+
+test_module_wiring() {
+    section "8. Module Wiring & Config Hygiene"
+
+    local diagnostics_script="$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh"
+
+    if grep -q 'init_findings "diagnostics"' "$diagnostics_script" \
+        && grep -q '^finalize_findings$' "$diagnostics_script"; then
+        record_pass "Diagnostics module uses init/finalize findings lifecycle"
+    else
+        record_fail "Diagnostics module lacks findings lifecycle wiring"
+    fi
+
+    local settings_config="$SYSMAINT_ROOT/config/settings.conf"
+
+    if grep -q '^BOOT_WARN_SECONDS=60$' "$settings_config"; then
+        record_pass "BOOT_WARN_SECONDS is defined in settings.conf"
+    else
+        record_fail "BOOT_WARN_SECONDS missing from settings.conf"
+    fi
+
+    if grep -q '^DUPLICATE_MIN_SIZE_MIB=1$' "$settings_config" \
+        && grep -q 'DUPLICATE_MIN_SIZE_MIB' \
+            "$SYSMAINT_ROOT/modules/storage/duplicate_scan.py"; then
+        record_pass "Duplicate scan settings use matching MiB units"
+    else
+        record_fail "Duplicate scan settings are not wired consistently"
+    fi
+
+    if grep -q 'DUPLICATE_SCAN_DIR' "$SYSMAINT_ROOT/sysmaint" \
+        && grep -q 'DUPLICATE_MIN_SIZE_MIB' "$SYSMAINT_ROOT/sysmaint"; then
+        record_pass "Duplicate scan CLI honors DUPLICATE_* settings"
+    else
+        record_fail "Duplicate scan CLI ignores DUPLICATE_* settings"
+    fi
+
+    local module script
+    for module in diagnostics health boot network security packages maintenance overview selftest; do
+        case "$module" in
+            diagnostics) script="$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh" ;;
+            health) script="$SYSMAINT_ROOT/modules/health/health_check.sh" ;;
+            boot) script="$SYSMAINT_ROOT/modules/boot/boot_audit.sh" ;;
+            network) script="$SYSMAINT_ROOT/modules/network/network_audit.sh" ;;
+            security) script="$SYSMAINT_ROOT/modules/security/security_audit.sh" ;;
+            packages) script="$SYSMAINT_ROOT/modules/packages/package_audit.sh" ;;
+            maintenance) script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh" ;;
+            overview) script="$SYSMAINT_ROOT/modules/overview/overview.sh" ;;
+            selftest) script="$SYSMAINT_ROOT/modules/selftest/selftest.sh" ;;
+        esac
+
+        if grep -q '^set -o pipefail$' "$script"; then
+            record_pass "$(basename "$script") enables pipefail"
+        else
+            record_fail "$(basename "$script") does not enable pipefail"
+        fi
+    done
+}
+
+test_phase7_posture() {
+    section "9. Network Exposure & Security Posture"
+
+    if grep -q 'check_listening_exposure' "$SYSMAINT_ROOT/modules/network/network_audit.sh" \
+        && grep -q 'ALLOWED_EXTERNAL_PORTS' "$SYSMAINT_ROOT/modules/network/network_audit.sh"; then
+        record_pass "Network audit classifies listeners with the external-port allowlist"
+    else
+        record_fail "Network audit misses listener exposure classification"
+    fi
+
+    if grep -q 'check_security_updates' "$SYSMAINT_ROOT/modules/security/security_audit.sh" \
+        && grep -q 'apt-get -s upgrade' "$SYSMAINT_ROOT/modules/security/security_audit.sh"; then
+        record_pass "Security audit checks pending security updates read-only"
+    else
+        record_fail "Security audit misses pending security updates"
+    fi
+
+    if grep -q 'check_security_drift' "$SYSMAINT_ROOT/modules/security/security_audit.sh" \
+        && grep -q 'security-drift' "$SYSMAINT_ROOT/lib/drift_engine.py"; then
+        record_pass "Security audit reads group/config drift from the baseline engine"
+    else
+        record_fail "Security audit is not wired to the security drift engine"
+    fi
+
+    if grep -q '^ALLOWED_EXTERNAL_PORTS=' "$SYSMAINT_ROOT/config/settings.conf"; then
+        record_pass "ALLOWED_EXTERNAL_PORTS is defined in settings.conf"
+    else
+        record_fail "ALLOWED_EXTERNAL_PORTS missing from settings.conf"
+    fi
+}
+
+test_maintenance_remediation_loop() {
+    section "7. Maintenance Detect -> Resolve -> Verify Loop"
+
+    local actions="$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh"
+    local engine_out
+
+    engine_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" get-remediation \
+        SYSMAINT_EXPIRED_REPORTS --catalog "$SYSMAINT_CATALOG_FILE" 2>&1 || true)
+    if [[ "$engine_out" == *$'level\t1'* \
+        && "$engine_out" == *$'verify\t'* \
+        && "$engine_out" == *$'requires_confirm\tfalse'* ]]; then
+        record_pass "get-remediation exposes catalog level, confirmation, and verify fields"
+    else
+        record_fail "get-remediation output incomplete: $engine_out"
+    fi
+
+    local verify_cmd
+    verify_cmd=$(python3 "$SYSMAINT_FINDINGS_ENGINE" get-remediation \
+        SYSMAINT_EXPIRED_REPORTS --catalog "$SYSMAINT_CATALOG_FILE" |
+        awk -F'\t' '$1 == "verify" {print $2}')
+    if [[ "$verify_cmd" == *"*.txt"* \
+        && "$verify_cmd" == *"*.csv"* \
+        && "$verify_cmd" == *'${REPORT_RETENTION_DAYS:-30}'* ]]; then
+        record_pass "Expired-report verify filters report extensions and uses configured retention"
+    else
+        record_fail "Expired-report verify does not match deletion semantics: $verify_cmd"
+    fi
+
+    if (source "$actions"; remediation_gate SYSMAINT_RO_MOUNT_DETECTED false 0) \
+        >/dev/null 2>&1; then
+        record_fail "Level 4 action was not refused"
+    else
+        record_pass "Level 4 action refused (manual guidance only)"
+    fi
+
+    if (source "$actions"; remediation_gate SYSMAINT_SERVICE_FAILURE true 0) \
+        >/dev/null 2>&1; then
+        record_fail "--auto accepted for Level 3 remediation"
+    else
+        record_pass "--auto refused for Level 3 remediation"
+    fi
+
+    if (source "$actions"; remediation_gate SYSMAINT_EXPIRED_REPORTS true 0) \
+        >/dev/null 2>&1; then
+        record_pass "Level 1 remediation permits non-interactive --auto"
+    else
+        record_fail "Level 1 remediation rejected --auto"
+    fi
+
+    if (source "$actions"; load_remediation SYSMAINT_JOURNAL_SIZE_LARGE \
+        && [[ -n "${REMEDIATION[verify]}" ]]); then
+        record_pass "maintenance_actions reads catalog verification steps"
+    else
+        record_fail "maintenance_actions could not read catalog verification steps"
+    fi
+
+    if (source "$actions"; [[ "$AUTO_CLEAN_EXPIRED_REPORTS" == "false" ]]); then
+        record_pass "AUTO_CLEAN_EXPIRED_REPORTS defaults to false"
+    else
+        record_fail "AUTO_CLEAN_EXPIRED_REPORTS default is not false"
+    fi
+}
+
+test_phase8_backup_test_restore() {
+    section "10. Backup Test-Restore Verification"
+
+    local backup_module="$SYSMAINT_ROOT/modules/backup/backup.sh"
+    local workdir archive corrupt output status
+    local staging_before staging_after
+
+    workdir=$(mktemp -d "/tmp/sysmaint_testrestore.XXXXXX")
+    archive="$workdir/sysmaint-selftest.tar.gz"
+    corrupt="$workdir/sysmaint-selftest-corrupt.tar.gz"
+
+    printf 'alpha content\n' > "$workdir/one.txt"
+    mkdir -p "$workdir/nested"
+    printf 'beta content\n' > "$workdir/nested/two.txt"
+
+    tar -czf "$archive" --directory="$workdir" one.txt nested
+    (
+        cd -- "$workdir" &&
+        sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256"
+    )
+
+    staging_before=$(
+        find "${TMPDIR:-/tmp}" -maxdepth 1 -type d \
+            -name 'sysmaint-restore.*' 2>/dev/null | wc -l || true
+    )
+
+    output=$(bash "$backup_module" test-restore "$archive" 2>&1)
+    status=$?
+
+    staging_after=$(
+        find "${TMPDIR:-/tmp}" -maxdepth 1 -type d \
+            -name 'sysmaint-restore.*' 2>/dev/null | wc -l || true
+    )
+
+    if (( status == 0 )) \
+        && [[ "$output" == *"SHA-256 checksum verified"* ]] \
+        && [[ "$output" == *"Test-Restore Complete"* ]] \
+        && [[ "$output" == *"readable and non-empty"* ]]; then
+        record_pass "Test-restore verifies checksum and extracts a readable archive"
+    else
+        record_fail "Test-restore failed on a valid archive: $output"
+    fi
+
+    if (( staging_after == staging_before )); then
+        record_pass "Test-restore removes its isolated staging directory"
+    else
+        record_fail "Test-restore left staging directories behind"
+    fi
+
+    printf 'this is not a gzip stream\n' > "$corrupt"
+
+    if output=$(bash "$backup_module" test-restore "$corrupt" 2>&1); then
+        record_fail "Test-restore accepted a corrupted archive"
+    else
+        record_pass "Test-restore rejects a corrupted archive"
+    fi
+
+    rm -rf -- "$workdir"
+}
+
+test_phase8_duplicate_tiers() {
+    section "11. Duplicate Tiers & Cleanup Safety"
+
+    local engine="$SYSMAINT_ROOT/modules/storage/duplicate_scan.py"
+
+    if python3 - "$engine" <<'PY'
+import importlib.util
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("duplicate_scan", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+assert module.classify_tier([
+    Path("/home/jw/Downloads/photo.jpg"),
+    Path("/home/jw/Pictures/photo.jpg"),
+]) == 1, "same filename must be tier 1"
+
+assert module.classify_tier([
+    Path("/home/jw/Downloads/photo.jpg"),
+    Path("/home/jw/Pictures/other.jpg"),
+]) == 1, "download copies must be tier 1"
+
+assert module.classify_tier([
+    Path("/home/jw/Documents/photo.jpg"),
+    Path("/home/jw/Pictures/other.jpg"),
+]) == 2, "cross-directory duplicates must be tier 2"
+
+assert module.classify_tier([
+    Path("/home/jw/.config/photo.jpg"),
+    Path("/home/jw/Documents/photo.jpg"),
+]) == 3, "hidden paths must be tier 3"
+
+keeper, deletions = module.deletion_plan([
+    Path("/home/jw/a/photo.jpg"),
+    Path("/home/jw/b/photo.jpg"),
+])
+assert keeper == Path("/home/jw/a/photo.jpg")
+assert deletions == [Path("/home/jw/b/photo.jpg")]
+assert keeper not in deletions, "keeper must never be deleted"
+assert module.deletion_plan([Path("/home/jw/only.jpg")]) == (None, [])
+PY
+    then
+        record_pass "Duplicate tiers classify and the last-copy guard keeps one file"
+    else
+        record_fail "Duplicate tier classification or last-copy guard failed"
+    fi
+
+    local workdir reports output status csv
+
+    workdir=$(mktemp -d "/tmp/sysmaint_tiers.XXXXXX")
+    reports="$workdir/.sysmaint-root"
+
+    mkdir -p \
+        "$workdir/Downloads" "$workdir/Pictures" "$workdir/Documents" \
+        "$workdir/Archive" "$workdir/.hidden"
+
+    printf 'same-name duplicates\n' > "$workdir/Downloads/photo.txt"
+    printf 'same-name duplicates\n' > "$workdir/Pictures/photo.txt"
+
+    printf 'cross-directory duplicates\n' > "$workdir/Documents/report.txt"
+    printf 'cross-directory duplicates\n' > "$workdir/Archive/old-report.txt"
+
+    printf 'hidden duplicates\n' > "$workdir/.hidden/secret.txt"
+    printf 'hidden duplicates\n' > "$workdir/Documents/secret.txt"
+
+    output=$(
+        SYSMAINT_ROOT="$reports" python3 "$engine" \
+            --scan-dir "$workdir" --min-size-mib 0 2>&1
+    )
+    status=$?
+    csv=$(ls -1t "$reports"/reports/duplicates_*.csv 2>/dev/null | head -n 1 || true)
+
+    if (( status == 0 )) && [[ -n "$csv" && -f "$csv" ]] \
+        && grep -q ',1,/' "$csv" \
+        && grep -q ',2,/' "$csv" \
+        && grep -q ',3,/' "$csv"; then
+        record_pass "Duplicate scan reports tier 1, tier 2, and tier 3 groups"
+    else
+        record_fail "Duplicate scan missed a tier: ${output}"
+    fi
+
+    local before after clean_output clean_status
+
+    before=$(
+        find "$workdir" -type f -not -path "$reports/*" | wc -l || true
+    )
+    clean_output=$(
+        SYSMAINT_ROOT="$reports" python3 "$engine" \
+            --scan-dir "$workdir" --min-size-mib 0 --clean \
+            < /dev/null 2>&1
+    )
+    clean_status=$?
+    after=$(
+        find "$workdir" -type f -not -path "$reports/*" | wc -l || true
+    )
+
+    if (( clean_status != 0 )) && (( before == after )) \
+        && [[ "$clean_output" == *"requires an interactive terminal"* ]]; then
+        record_pass "Cleanup refuses non-interactive deletion and keeps every copy"
+    else
+        record_fail "Cleanup deleted files without interactive confirmation"
+    fi
+
+    rm -rf -- "$workdir"
+}
+
+test_security_world_writable() {
+    section "12. World-Writable Sensitive-Path Scan"
+
+    local security_module="$SYSMAINT_ROOT/modules/security/security_audit.sh"
+
+    if grep -q 'check_world_writable_paths' "$security_module" \
+        && grep -q 'world_writable_entries' "$security_module"; then
+        record_pass "Security audit defines a world-writable sensitive-path scan"
+    else
+        record_fail "Security audit misses the world-writable sensitive-path scan"
+    fi
+
+    if grep -q -- '-xdev' "$security_module" \
+        && grep -q -- '-maxdepth' "$security_module" \
+        && grep -q -- '! -type l' "$security_module" \
+        && grep -q -- '-perm -1000' "$security_module"; then
+        record_pass "World-writable scan is bounded and skips symlinks/sticky dirs"
+    else
+        record_fail "World-writable scan bounds or exclusions are missing"
+    fi
+
+    if grep -q 'SYSMAINT_SECURITY_WORLD_WRITABLE_OK' "$security_module" \
+        && grep -q 'SYSMAINT_SECURITY_WORLD_WRITABLE"' "$security_module"; then
+        record_pass "World-writable findings emit registered catalog IDs"
+    else
+        record_fail "World-writable findings are not registered with the catalog"
+    fi
+
+    local workdir shared output
+    workdir=$(mktemp -d "/tmp/sysmaint_worldwritable.XXXXXX")
+    shared=$(mktemp "/tmp/sysmaint_secfindings.XXXXXX")
+
+    printf 'world-writable\n' > "$workdir/world.txt"
+    chmod 666 "$workdir/world.txt"
+    printf 'owner-only\n' > "$workdir/private.txt"
+    chmod 644 "$workdir/private.txt"
+    mkdir -p "$workdir/shared" "$workdir/drop"
+    chmod 0777 "$workdir/shared"
+    chmod 1777 "$workdir/drop"
+    ln -sfn "$workdir/world.txt" "$workdir/link.txt"
+
+    output=$(SYSMAINT_SECURITY_NO_AUTORUN=1 \
+        SYSMAINT_SHARED_FINDINGS_FILE="$shared" \
+        bash -c 'source "$1"; world_writable_entries "$2"' \
+        _ "$security_module" "$workdir" 2>/dev/null || true)
+
+    if [[ "$output" == *"$workdir/world.txt"* ]] \
+        && [[ "$output" == *"$workdir/shared"* ]] \
+        && [[ "$output" != *"$workdir/private.txt"* ]] \
+        && [[ "$output" != *"$workdir/drop"* ]] \
+        && [[ "$output" != *"$workdir/link.txt"* ]]; then
+        record_pass "World-writable helper flags unsafe entries and ignores safe ones"
+    else
+        record_fail "World-writable helper misclassified fixtures: $output"
+    fi
+
+    chmod -R u+rwX "$workdir" 2>/dev/null || true
+    rm -rf -- "$workdir" "$shared"
 }
 
 # ------------------------------------------------------------
@@ -172,6 +766,14 @@ test_core_files
 test_code_syntax
 test_catalog_integrity
 test_findings_engine_pipeline
+test_record_finding_contract
+test_remediation_tiers
+test_maintenance_remediation_loop
+test_module_wiring
+test_phase7_posture
+test_phase8_backup_test_restore
+test_phase8_duplicate_tiers
+test_security_world_writable
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"
