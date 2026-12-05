@@ -217,14 +217,16 @@ test_findings_engine_pipeline() {
 2026-01-01 00:00:00	selftest	NOTICE	SYSMAINT_APT_CACHE_LARGE	Synthetic actionable notice		
 2026-01-01 00:00:00	selftest	WARN	SYSMAINT_SERVICE_FAILURE	Synthetic unit failure	unit=demo.service	UNIT=demo.service
 2026-01-01 00:00:00	selftest	CRITICAL	SYSMAINT_SECURITY_UID0_EXTRA	Synthetic critical finding	uid0=root,fake	
+2026-01-01 00:00:00	selftest	CRITICAL	SYSMAINT_RO_MOUNT_DETECTED	Synthetic read-only mount		
 EOF
 
-    local counts_out diag_out actionable_count rendered_actionable
+    local counts_out diag_out priority_out actionable_count rendered_actionable
     counts_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
     diag_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview diagnostics "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
+    priority_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview priority "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
     rm -f -- "$tmp_findings"
 
-    if [[ "$counts_out" == "CRITICAL (Immediate Investigation Required)"$'\t'"1"$'\t'"0"$'\t'"1"$'\t'"1"$'\t'"1"$'\t'"1" ]]; then
+    if [[ "$counts_out" == "CRITICAL (Immediate Investigation Required)"$'\t'"1"$'\t'"0"$'\t'"1"$'\t'"1"$'\t'"2"$'\t'"2" ]]; then
         record_pass "Severity ranking, counts, and [ACTIONABLE] detection verified"
     else
         record_fail "Unexpected findings engine counts output: $counts_out"
@@ -250,9 +252,23 @@ EOF
         record_fail "ACTIONABLE NOTICE missing from diagnostic actions"
     fi
 
+    if [[ "$priority_out" == *"MANUAL / HIGH-RISK GUIDANCE (LEVEL 4, NOT AUTO-EXECUTED)"* \
+        && "$priority_out" == *"Manual filesystem repair and remount"* \
+        && "$priority_out" == *"Guidance:"* ]]; then
+        record_pass "Level 4 remediation renders as manual guidance"
+    else
+        record_fail "Level 4 manual guidance missing from priority render"
+    fi
+
+    if [[ "$diag_out" != *"SYSMAINT_RO_MOUNT_DETECTED [ACTIONABLE]"* ]]; then
+        record_pass "Level 4 finding is not tagged ACTIONABLE"
+    else
+        record_fail "Level 4 finding was tagged ACTIONABLE"
+    fi
+
     local investigate_out investigate_ctx_out
     investigate_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_APT_CACHE_LARGE 2>&1 || true)
-    if [[ "$investigate_out" == *"du -sh /var/cache/apt/archives"* && "$investigate_out" == *"Guided Remediation (Level 2)"* ]]; then
+    if [[ "$investigate_out" == *"du -sh /var/cache/apt/archives"* && "$investigate_out" == *"Guided Remediation (Level 2, requires confirmation)"* ]]; then
         record_pass "render-investigate renders catalog diagnostics and remediation"
     else
         record_fail "render-investigate output incomplete: $investigate_out"
@@ -273,6 +289,95 @@ EOF
 }
 
 # ------------------------------------------------------------
+# 6. Remediation tiers (Level 1-4)
+# ------------------------------------------------------------
+
+test_remediation_tiers() {
+    section "6. Remediation Tiers (Levels 1-4)"
+
+    local manual_out level3_out
+    manual_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_RO_MOUNT_DETECTED 2>&1 || true)
+    if [[ "$manual_out" == *"Guided Remediation (Level 4"* \
+        && "$manual_out" == *"MANUAL ONLY"* \
+        && "$manual_out" != *"Command  :"* ]]; then
+        record_pass "Level 4 renders manual guidance without an executable command"
+    else
+        record_fail "Level 4 rendered an executable command or missed guidance"
+    fi
+
+    level3_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_SERVICE_FAILURE UNIT=demo.service 2>&1 || true)
+    if [[ "$level3_out" == *"Guided Remediation (Level 3, requires confirmation)"* \
+        && "$level3_out" == *"systemctl restart demo.service"* \
+        && "$level3_out" == *"Dry-run  :"* \
+        && "$level3_out" == *"Verify   :"* ]]; then
+        record_pass "Level 3 renders confirmation, dry-run, and verify fields"
+    else
+        record_fail "Level 3 rendering incomplete: $level3_out"
+    fi
+
+    local tier_file tier_counts tier_actionable
+    tier_file=$(mktemp "/tmp/sysmaint_tiers.XXXXXX")
+    printf '2026-01-01 00:00:00\tselftest\tCRITICAL\tSYSMAINT_RO_MOUNT_DETECTED\tSynthetic L4 finding\t\t\n' > "$tier_file"
+    tier_counts=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$tier_file" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
+    rm -f -- "$tier_file"
+    tier_actionable="${tier_counts##*$'\t'}"
+
+    if [[ "$tier_actionable" == "0" ]]; then
+        record_pass "Level 4 finding excluded from ACTIONABLE count"
+    else
+        record_fail "Level 4 finding incremented ACTIONABLE count: $tier_counts"
+    fi
+
+    local bad_level bad_l4_catalog
+    bad_level=$(mktemp "/tmp/sysmaint_badlevel.XXXXXX")
+    bad_l4_catalog=$(mktemp "/tmp/sysmaint_badl4.XXXXXX")
+    python3 - "$SYSMAINT_CATALOG_FILE" "$bad_level" "$bad_l4_catalog" <<'PY'
+import json, sys
+from pathlib import Path
+
+source = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+first_id = next(iter(source["findings"]))
+
+bad_level = json.loads(json.dumps(source))
+bad_level["findings"][first_id]["remediation"] = {
+    "level": 5,
+    "command": "true",
+    "description": "invalid level",
+    "requires_confirm": False,
+    "dry_run": None,
+    "verify": None,
+}
+Path(sys.argv[2]).write_text(json.dumps(bad_level), encoding="utf-8")
+
+bad_l4 = json.loads(json.dumps(source))
+bad_l4["findings"][first_id]["remediation"] = {
+    "level": 4,
+    "command": "true",
+    "guidance": "manual only",
+    "description": "level 4 must not carry a command",
+    "requires_confirm": True,
+    "dry_run": None,
+    "verify": None,
+}
+Path(sys.argv[3]).write_text(json.dumps(bad_l4), encoding="utf-8")
+PY
+
+    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$bad_level" >/dev/null 2>&1; then
+        record_fail "Invalid remediation level 5 accepted"
+    else
+        record_pass "Invalid remediation level 5 rejected"
+    fi
+
+    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$bad_l4_catalog" >/dev/null 2>&1; then
+        record_fail "Level 4 executable command accepted"
+    else
+        record_pass "Level 4 executable command rejected"
+    fi
+
+    rm -f -- "$bad_level" "$bad_l4_catalog"
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
 
@@ -282,6 +387,7 @@ test_code_syntax
 test_catalog_integrity
 test_findings_engine_pipeline
 test_record_finding_contract
+test_remediation_tiers
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

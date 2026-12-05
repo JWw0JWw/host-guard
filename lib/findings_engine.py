@@ -56,6 +56,14 @@ def parse_context(raw_context: str) -> Dict[str, str]:
 
 ACTIONABLE_SEVERITIES = ("NOTICE", "WARN", "CRITICAL")
 ACTIONABLE_MAX_LEVEL = 3
+MANUAL_LEVEL = 4
+
+
+def remediation_level(remediation: Dict[str, object]) -> int:
+    try:
+        return int(remediation.get("level", 2))
+    except (TypeError, ValueError):
+        return 2
 
 
 def resolved_commands(finding: Finding, catalog: Dict[str, dict]) -> List[str]:
@@ -74,12 +82,7 @@ def remediation_entry(finding: Finding, catalog: Dict[str, dict]):
     if not remediation:
         return None
 
-    try:
-        level = int(remediation.get("level", 2))
-    except (TypeError, ValueError):
-        level = 2
-
-    if level > ACTIONABLE_MAX_LEVEL:
+    if remediation_level(remediation) > ACTIONABLE_MAX_LEVEL:
         return None
 
     return remediation
@@ -285,6 +288,76 @@ def render_remediation_candidates(
         lines.append(f"  [Level {level}] {description}")
         lines.append(f"            Finding : {finding.message}")
         lines.append(f"            Command : {command or '(no command defined)'}")
+        if rem.get("requires_confirm"):
+            lines.append("            Confirm : required")
+        dry_run = rem.get("dry_run")
+        if dry_run:
+            lines.append(
+                "            Dry-run : "
+                + substitute_placeholders(dry_run, finding.context)
+            )
+        verify = rem.get("verify")
+        if verify:
+            lines.append(
+                "            Verify  : "
+                + substitute_placeholders(verify, finding.context)
+            )
+
+    return lines
+
+
+def manual_guidance_findings(
+    findings: List[Finding],
+    catalog: Dict[str, dict],
+) -> List[tuple]:
+    items = []
+
+    for finding in findings:
+        if finding.severity not in ACTIONABLE_SEVERITIES:
+            continue
+
+        remediation = catalog.get(finding.finding_id, {}).get("remediation")
+        if not remediation:
+            continue
+
+        if remediation_level(remediation) != MANUAL_LEVEL:
+            continue
+
+        items.append((finding, remediation))
+
+    return items
+
+
+def render_manual_guidance(
+    findings: List[Finding],
+    catalog: Dict[str, dict],
+) -> List[str]:
+    items = manual_guidance_findings(findings, catalog)
+    if not items:
+        return []
+
+    lines: List[str] = []
+    lines.append("")
+    lines.append("MANUAL / HIGH-RISK GUIDANCE (LEVEL 4, NOT AUTO-EXECUTED)")
+    lines.append("------------------------------------------------------------")
+
+    for finding, remediation in items:
+        lines.append(
+            f"  [Level 4] {remediation.get('description', finding.message)}"
+        )
+        lines.append(f"            Finding : {finding.message}")
+        guidance = remediation.get("guidance") or ""
+        if guidance:
+            lines.append(f"            Guidance: {guidance}")
+        verify = remediation.get("verify")
+        if verify:
+            lines.append(
+                "            Verify  : "
+                + substitute_placeholders(verify, finding.context)
+            )
+        lines.append(
+            "            Note    : Manual intervention only. No command is executed automatically."
+        )
 
     return lines
 
@@ -323,6 +396,7 @@ def render_module_footer(findings_path: Path, catalog_path: Path) -> str:
     out.extend(render_remediation_candidates(findings, catalog))
     out.append("")
     out.extend(render_diagnostic_actions(findings, catalog))
+    out.extend(render_manual_guidance(findings, catalog))
     return "\n".join(out)
 
 
@@ -361,6 +435,7 @@ def render_overview_sections(
                 )
 
         out.extend(render_remediation_candidates(findings, catalog))
+        out.extend(render_manual_guidance(findings, catalog))
         return "\n".join(out)
 
     if mode == "diagnostics":
@@ -431,13 +506,45 @@ def render_investigate(argv: List[str]) -> int:
 
     remediation = entry.get("remediation")
     if remediation:
+        level = remediation_level(remediation)
         print("")
-        print(f"Guided Remediation (Level {remediation.get('level', 2)}):")
-        print(f"  Action  : {remediation.get('description', '')}")
-        print(
-            "  Command : "
-            + substitute_placeholders(remediation.get("command", ""), context)
-        )
+
+        if level >= MANUAL_LEVEL:
+            print("Guided Remediation (Level 4, MANUAL ONLY, NOT AUTO-EXECUTED):")
+            print(f"  Action   : {remediation.get('description', '')}")
+            guidance = remediation.get("guidance") or ""
+            if guidance:
+                print(f"  Guidance : {guidance}")
+            if remediation.get("verify"):
+                print(
+                    "  Verify   : "
+                    + substitute_placeholders(remediation.get("verify") or "", context)
+                )
+            print(
+                "  Note     : Manual intervention required. No command is executed automatically."
+            )
+        else:
+            confirmation = (
+                "requires confirmation"
+                if remediation.get("requires_confirm")
+                else "no confirmation required"
+            )
+            print(f"Guided Remediation (Level {level}, {confirmation}):")
+            print(f"  Action   : {remediation.get('description', '')}")
+            print(
+                "  Command  : "
+                + substitute_placeholders(remediation.get("command", ""), context)
+            )
+            if remediation.get("dry_run"):
+                print(
+                    "  Dry-run  : "
+                    + substitute_placeholders(remediation.get("dry_run") or "", context)
+                )
+            if remediation.get("verify"):
+                print(
+                    "  Verify   : "
+                    + substitute_placeholders(remediation.get("verify") or "", context)
+                )
 
     return 0
 
@@ -478,6 +585,74 @@ def validate_catalog(catalog_path: Path) -> int:
             print(f"ERROR: Finding '{fid}' diagnostics must be a list", file=sys.stderr)
             errors += 1
 
+        remediation = entry.get("remediation")
+        if remediation is None:
+            continue
+        if not isinstance(remediation, dict):
+            print(f"ERROR: Finding '{fid}' remediation must be an object", file=sys.stderr)
+            errors += 1
+            continue
+
+        level = remediation.get("level")
+        if not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= 4:
+            print(
+                f"ERROR: Finding '{fid}' remediation.level must be an integer 1-4",
+                file=sys.stderr,
+            )
+            errors += 1
+            level = 2
+
+        if not remediation.get("description"):
+            print(
+                f"ERROR: Finding '{fid}' remediation.description is required",
+                file=sys.stderr,
+            )
+            errors += 1
+
+        if not isinstance(remediation.get("requires_confirm"), bool):
+            print(
+                f"ERROR: Finding '{fid}' remediation.requires_confirm must be a boolean",
+                file=sys.stderr,
+            )
+            errors += 1
+
+        for field_name in ("dry_run", "verify"):
+            if field_name not in remediation:
+                print(
+                    f"ERROR: Finding '{fid}' remediation.{field_name} is required (string or null)",
+                    file=sys.stderr,
+                )
+                errors += 1
+            elif remediation[field_name] is not None and not isinstance(
+                remediation[field_name], str
+            ):
+                print(
+                    f"ERROR: Finding '{fid}' remediation.{field_name} must be a string or null",
+                    file=sys.stderr,
+                )
+                errors += 1
+
+        if level <= ACTIONABLE_MAX_LEVEL:
+            if not remediation.get("command"):
+                print(
+                    f"ERROR: Finding '{fid}' Level {level} remediation requires a command",
+                    file=sys.stderr,
+                )
+                errors += 1
+        else:
+            if not remediation.get("guidance"):
+                print(
+                    f"ERROR: Finding '{fid}' Level 4 remediation requires guidance",
+                    file=sys.stderr,
+                )
+                errors += 1
+            if remediation.get("command"):
+                print(
+                    f"ERROR: Finding '{fid}' Level 4 remediation must use guidance, not an executable command",
+                    file=sys.stderr,
+                )
+                errors += 1
+
     placeholder_schema = data.get("placeholder_schema") or {}
     allowed_placeholders = set(placeholder_schema.get("allowed") or [])
     if not allowed_placeholders:
@@ -492,9 +667,12 @@ def validate_catalog(catalog_path: Path) -> int:
             for text in entry.get("diagnostics", []):
                 used_placeholders.update(re.findall(r"\{([A-Z0-9_]+)\}", text))
             remediation = entry.get("remediation") or {}
-            used_placeholders.update(
-                re.findall(r"\{([A-Z0-9_]+)\}", remediation.get("command", ""))
-            )
+            for field_name in ("command", "guidance", "dry_run", "verify"):
+                used_placeholders.update(
+                    re.findall(
+                        r"\{([A-Z0-9_]+)\}", remediation.get(field_name) or ""
+                    )
+                )
 
         undeclared = used_placeholders - allowed_placeholders
         if undeclared:

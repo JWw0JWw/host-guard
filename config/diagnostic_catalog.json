@@ -33,7 +33,15 @@
         "df -hT -x tmpfs -x devtmpfs -x squashfs",
         "sudo du -xhd 1 / | sort -h | tail -n 15",
         "sudo find /var/log -type f -size +50M -exec ls -lh {} +"
-      ]
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "No automated cleanup: identify the largest consumers, move or archive data deliberately, and only delete files you have verified are disposable.",
+        "description": "Manual disk space recovery",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "df -P / | awk 'NR==2 {gsub(\"%\",\"\",$5); print $5}'"
+      }
     },
     "SYSMAINT_DISK_SPACE_UNKNOWN": {
       "category": "storage",
@@ -134,7 +142,15 @@
         "systemctl --failed --no-pager",
         "systemctl status {UNIT} --no-pager -l",
         "journalctl -u {UNIT} -n 50 --no-pager"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "systemctl restart {UNIT}",
+        "description": "Restart the failed unit after reviewing its logs",
+        "requires_confirm": true,
+        "dry_run": "systemctl status {UNIT} --no-pager -l",
+        "verify": "systemctl is-active {UNIT}"
+      }
     },
     "SYSMAINT_REBOOT_NOT_REQUIRED": {
       "category": "system",
@@ -169,7 +185,15 @@
         "dpkg --audit",
         "sudo apt-get check",
         "grep -E '^(Start-Date|Commandline|Error):' /var/log/apt/history.log | tail -n 20"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "dpkg --configure -a",
+        "description": "Configure pending or half-installed packages",
+        "requires_confirm": true,
+        "dry_run": "dpkg --audit",
+        "verify": "dpkg --audit"
+      }
     },
     "SYSMAINT_PACKAGE_HELD": {
       "category": "packages",
@@ -212,7 +236,15 @@
       "diagnostics": [
         "awk -F: '$3 == 0 { print $0 }' /etc/passwd",
         "sudo grep -E '^[^:]+:[^!*]' /etc/shadow"
-      ]
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Investigate the unexpected UID 0 account before changing anything: confirm intent, review login records and package ownership, then remove or re-privilege it deliberately.",
+        "description": "Manual review of unexpected superuser accounts",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "awk -F: '$3 == 0 {print $1}' /etc/passwd"
+      }
     },
     "SYSMAINT_FIREWALL_ACTIVE": {
       "category": "security",
@@ -229,7 +261,15 @@
       "diagnostics": [
         "sudo ufw status verbose",
         "ss -lntup"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "ufw enable",
+        "description": "Enable the UFW host firewall after reviewing its rules",
+        "requires_confirm": true,
+        "dry_run": "ufw status verbose",
+        "verify": "ufw status | head -n 1"
+      }
     },
     "SYSMAINT_APPARMOR_ACTIVE": {
       "category": "security",
@@ -246,7 +286,15 @@
       "diagnostics": [
         "sudo aa-status",
         "cat /sys/kernel/security/lsm"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "systemctl enable --now apparmor",
+        "description": "Enable and start the AppArmor service",
+        "requires_confirm": true,
+        "dry_run": "aa-status",
+        "verify": "cat /sys/module/apparmor/parameters/enabled"
+      }
     },
     "SYSMAINT_TMP_PERMS_OK": {
       "category": "security",
@@ -262,7 +310,15 @@
       "significance": "Improper /tmp or /var/tmp permissions create privilege escalation or denial-of-service risks.",
       "diagnostics": [
         "stat -c '%a %U:%G %n' /tmp /var/tmp"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "chmod 1777 /tmp /var/tmp && chown root:root /tmp /var/tmp",
+        "description": "Restore the standard 1777 root:root temporary directory permissions",
+        "requires_confirm": true,
+        "dry_run": "stat -c '%a %U:%G %n' /tmp /var/tmp",
+        "verify": "stat -c '%a %U:%G %n' /tmp /var/tmp"
+      }
     },
 	    "SYSMAINT_LARGE_FILES_NONE": {
       "category": "storage",
@@ -339,7 +395,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance clean-cache",
-        "description": "Clear downloaded APT package archives"
+        "description": "Clear downloaded APT package archives",
+        "requires_confirm": true,
+        "dry_run": "du -sh /var/cache/apt/archives",
+        "verify": "du -sm /var/cache/apt/archives"
       }
     },
     "SYSMAINT_AUTOREMOVE_NONE": {
@@ -360,7 +419,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance autoremove",
-        "description": "Review and remove unused dependency packages"
+        "description": "Review and remove unused dependency packages",
+        "requires_confirm": true,
+        "dry_run": "apt-get -s autoremove",
+        "verify": "apt-get -s autoremove | grep -c '^Remv '"
       }
     },
     "SYSMAINT_UPDATES_NONE": {
@@ -381,7 +443,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance upgrade",
-        "description": "Review and install available package upgrades"
+        "description": "Review and install available package upgrades",
+        "requires_confirm": true,
+        "dry_run": "apt list --upgradable",
+        "verify": "apt list --upgradable"
       }
     },
     "SYSMAINT_JOURNAL_SIZE_OK": {
@@ -402,7 +467,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance journal-clean",
-        "description": "Vacuum archived journal files to configured limits"
+        "description": "Vacuum archived journal files to configured limits",
+        "requires_confirm": true,
+        "dry_run": "journalctl --disk-usage",
+        "verify": "journalctl --disk-usage"
       }
     },
     "SYSMAINT_OLD_TMP_NONE": {
@@ -423,7 +491,10 @@
       "remediation": {
         "level": 2,
         "command": "sysmaint maintenance temp-clean",
-        "description": "Preview and apply systemd temporary-file cleanup rules"
+        "description": "Preview and apply systemd temporary-file cleanup rules",
+        "requires_confirm": true,
+        "dry_run": "systemd-tmpfiles --clean --dry-run",
+        "verify": "find /tmp /var/tmp -xdev -type f -mtime +7 | wc -l"
       }
     },
     "SYSMAINT_EXPIRED_REPORTS_NONE": {
@@ -444,7 +515,10 @@
       "remediation": {
         "level": 1,
         "command": "sysmaint maintenance clean-reports",
-        "description": "Remove SysMaint reports older than configured retention"
+        "description": "Remove SysMaint reports older than configured retention",
+        "requires_confirm": false,
+        "dry_run": null,
+        "verify": "find \"$HOME/SystemMaintenance/reports\" -maxdepth 1 -type f -mtime +30 | wc -l"
       }
     },
     "SYSMAINT_CPU_LOAD_OK": {
@@ -496,7 +570,15 @@
       "diagnostics": [
         "findmnt -lo source,target,fstype,options | grep -E '(^|,)ro(,|$)'",
         "dmesg -T | grep -i -E 'remount|ext4-fs|xfs|btrfs|i/o error' | tail -n 25"
-      ]
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Do not remount read-write or run fsck on a mounted filesystem. Capture the kernel and journal errors, back up what you can, then repair the filesystem from a rescue or unmounted environment.",
+        "description": "Manual filesystem repair and remount",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -k -b -p err --no-pager"
+      }
     },
     "SYSMAINT_FSTAB_MISSING_MOUNT": {
       "category": "storage",
@@ -506,7 +588,15 @@
       "diagnostics": [
         "cat /etc/fstab",
         "findmnt --verify"
-      ]
+      ],
+      "remediation": {
+        "level": 3,
+        "command": "mount -a",
+        "description": "Mount entries configured in /etc/fstab after verifying them",
+        "requires_confirm": true,
+        "dry_run": "findmnt --verify",
+        "verify": "findmnt --verify"
+      }
     },
 	    "SYSMAINT_BOOT_TIME_OK": {
       "category": "boot",
