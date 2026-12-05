@@ -901,6 +901,140 @@
         "systemd-detect-virt",
         "grep -E 'docker|lxc|kubepods' /proc/1/cgroup"
       ]
+    },
+    "SYSMAINT_NET_EXPOSED_PORT": {
+      "category": "network",
+      "default_severity": "WARN",
+      "title": "Unexpected externally bound TCP/UDP listener",
+      "significance": "A service is reachable from the network instead of localhost only. Exposure is only acceptable when intentional, firewalled, and authenticated.",
+      "diagnostics": [
+        "ss -tulnp",
+        "ss -tulnp | grep -vE '127\\.|\\[::1\\]|::1'",
+        "ss -tuln"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Identify the owning service and bind it to loopback (127.0.0.1 / [::1]), or add the port to ALLOWED_EXTERNAL_PORTS in config/settings.conf if the exposure is intentional. Never expose a service without a firewall and authentication.",
+        "description": "Manual listener exposure review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "ss -tulnp"
+      }
+    },
+    "SYSMAINT_NET_NO_EXPOSED_PORTS": {
+      "category": "network",
+      "default_severity": "PASS",
+      "title": "No unexpected externally bound TCP/UDP listeners",
+      "significance": "All listening TCP/UDP sockets are bound to localhost or explicitly allowlisted.",
+      "diagnostics": [
+        "ss -tulnp",
+        "ss -tuln"
+      ]
+    },
+    "SYSMAINT_SECURITY_UPDATES_PENDING": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "Security-pocket package updates are pending",
+      "significance": "Pending security updates leave known vulnerabilities unpatched on the host.",
+      "diagnostics": [
+        "apt-get -s upgrade | grep '^Inst ' | grep -i security",
+        "apt list --upgradable 2>/dev/null | grep -i security",
+        "sysmaint packages"
+      ],
+      "remediation": {
+        "level": 2,
+        "command": "sysmaint maintenance upgrade",
+        "description": "Install available security and package upgrades",
+        "requires_confirm": true,
+        "dry_run": "apt-get -s upgrade | grep -i security",
+        "verify": "apt-get -s upgrade | grep -ci security"
+      }
+    },
+    "SYSMAINT_SECURITY_UPDATES_NONE": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "No pending security package updates",
+      "significance": "No packages from security pockets are awaiting installation.",
+      "diagnostics": [
+        "apt-get -s upgrade | grep '^Inst '"
+      ]
+    },
+    "SYSMAINT_SECURITY_GROUPS_BASELINE": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Privileged-group baseline recorded",
+      "significance": "The first run recorded sudo/admin membership so later changes can be detected without a false alarm.",
+      "diagnostics": [
+        "getent group sudo",
+        "getent group admin",
+        "cat snapshots/security_baseline.json"
+      ]
+    },
+    "SYSMAINT_SECURITY_GROUPS_OK": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Privileged group membership matches baseline",
+      "significance": "sudo/admin membership has not changed since the recorded baseline.",
+      "diagnostics": [
+        "getent group sudo",
+        "getent group admin"
+      ]
+    },
+    "SYSMAINT_SECURITY_GROUP_DRIFT": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "Privileged group membership changed since baseline",
+      "significance": "A user was added to or removed from sudo/admin after the baseline, which changes who can gain root privileges.",
+      "diagnostics": [
+        "getent group sudo",
+        "getent group admin",
+        "cat snapshots/security_baseline.json"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Confirm the membership change was intentional. Remove an unauthorized member with gpasswd -d USER GROUP after verifying their access. If the change is legitimate, delete snapshots/security_baseline.json to re-baseline on the next run.",
+        "description": "Manual privileged-group review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "python3 \"$HOME/SystemMaintenance/lib/drift_engine.py\" security-drift"
+      }
+    },
+    "SYSMAINT_SECURITY_CONFIG_BASELINE": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Critical configuration checksum baseline recorded",
+      "significance": "The first run recorded SHA-256 checksums of readable critical config files so later changes can be detected without a false alarm.",
+      "diagnostics": [
+        "cat snapshots/security_baseline.json",
+        "sha256sum /etc/fstab /etc/ufw/ufw.conf /etc/ssh/sshd_config"
+      ]
+    },
+    "SYSMAINT_SECURITY_CONFIG_OK": {
+      "category": "security",
+      "default_severity": "PASS",
+      "title": "Critical configuration checksums match baseline",
+      "significance": "Tracked critical configuration files have not changed since the recorded baseline.",
+      "diagnostics": [
+        "sha256sum /etc/fstab /etc/ufw/ufw.conf /etc/ssh/sshd_config"
+      ]
+    },
+    "SYSMAINT_SECURITY_CONFIG_DRIFT": {
+      "category": "security",
+      "default_severity": "WARN",
+      "title": "Critical configuration file changed since baseline",
+      "significance": "A tracked critical configuration file changed its SHA-256 checksum, which can weaken boot, firewall, or SSH posture.",
+      "diagnostics": [
+        "sha256sum /etc/fstab /etc/ufw/ufw.conf /etc/ssh/sshd_config",
+        "cat snapshots/security_baseline.json"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Review the changed file against its intended configuration and restore it manually if the change was not authorized. Never auto-rewrite critical configuration; if the change is legitimate, delete snapshots/security_baseline.json to re-baseline.",
+        "description": "Manual critical-config review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "python3 \"$HOME/SystemMaintenance/lib/drift_engine.py\" security-drift"
+      }
     }
   }
 }

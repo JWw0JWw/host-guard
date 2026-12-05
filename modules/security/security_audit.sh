@@ -141,17 +141,82 @@ check_tmp_permissions() {
 }
 
 # ------------------------------------------------------------
-# Listening network sockets (informational)
+# Pending security updates (read-only APT simulation)
 # ------------------------------------------------------------
 
-check_listening_sockets() {
-    section "Listening Network Ports (Read-Only)"
+check_security_updates() {
+    section "Pending Security Updates"
 
-    if command_exists ss; then
-        ss -tuln 2>/dev/null | head -n 25 || true
-    else
-        info "ss utility not available."
+    if ! command_exists apt-get; then
+        info "apt-get unavailable; skipping security-update check."
+        return
     fi
+
+    local simulation
+    simulation=$(apt-get -s upgrade 2>/dev/null | grep '^Inst ' || true)
+
+    if [[ -z "$simulation" ]]; then
+        success "No pending security updates were found."
+        record_finding "PASS" "SYSMAINT_SECURITY_UPDATES_NONE" \
+            "No pending security package updates found" \
+            "apt-get -s upgrade listed no package changes" ""
+        return
+    fi
+
+    local pending
+    pending=$(printf '%s\n' "$simulation" | grep -ci 'security' || true)
+    pending="${pending:-0}"
+
+    if (( pending == 0 )); then
+        success "No security-pocket package updates are pending."
+        record_finding "PASS" "SYSMAINT_SECURITY_UPDATES_NONE" \
+            "No pending security package updates found" \
+            "apt-get -s upgrade listed no security-pocket packages" ""
+        return
+    fi
+
+    local sample
+    sample=$(printf '%s\n' "$simulation" | grep -i 'security' |
+        head -n 5 | awk '{print $2}' | tr '\n' ' ')
+
+    warning "${pending} pending security package update(s) detected."
+    printf '%s\n' "$simulation" | grep -i 'security' |
+        head -n 10 | sed 's/^/  /' || true
+
+    record_finding "WARN" "SYSMAINT_SECURITY_UPDATES_PENDING" \
+        "${pending} pending security package update(s): ${sample}" \
+        "apt-get -s upgrade matched ${pending} security line(s)" ""
+}
+
+# ------------------------------------------------------------
+# Privileged group & critical config drift
+# ------------------------------------------------------------
+
+check_security_drift() {
+    section "Privileged Groups & Critical Config Drift"
+
+    if ! command_exists python3; then
+        info "python3 unavailable; skipping security drift check."
+        return
+    fi
+
+    local drift_output
+    if ! drift_output=$(python3 "$SYSMAINT_ROOT/lib/drift_engine.py" \
+        security-drift 2>/dev/null); then
+        warning "Security drift baseline engine failed."
+        return
+    fi
+
+    if [[ -z "$drift_output" ]]; then
+        info "No privileged groups or readable critical config files tracked."
+        return
+    fi
+
+    local sev fid message evidence
+    while IFS=$'\t' read -r sev fid message evidence; do
+        [[ -z "$sev" ]] && continue
+        record_finding "$sev" "$fid" "$message" "$evidence" ""
+    done <<< "$drift_output"
 }
 
 # ------------------------------------------------------------
@@ -163,6 +228,7 @@ check_uid_zero
 check_firewall
 check_apparmor
 check_tmp_permissions
-check_listening_sockets
+check_security_updates
+check_security_drift
 
 finalize_findings

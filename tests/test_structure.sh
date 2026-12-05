@@ -247,9 +247,28 @@ for module in diagnostics health boot network storage security packages maintena
     fi
 done
 
+if grep -q '^ALLOWED_EXTERNAL_PORTS=' "$ROOT/config/settings.conf" \
+    && grep -q 'check_listening_exposure' "$ROOT/modules/network/network_audit.sh"; then
+    pass "Network audit uses the external-port allowlist"
+else
+    fail "Network audit does not use the external-port allowlist"
+fi
+
+if grep -q 'check_security_updates' "$ROOT/modules/security/security_audit.sh" \
+    && grep -q 'security-drift' "$ROOT/lib/drift_engine.py"; then
+    pass "Security audit is wired to updates and drift checks"
+else
+    fail "Security audit is not wired to Phase 7 checks"
+fi
+
 for finding in SYSMAINT_KERNEL_MEMORY_PRESSURE SYSMAINT_KERNEL_STORAGE_ERRORS \
     SYSMAINT_KERNEL_HARDWARE_ERRORS SYSMAINT_BOOT_MOUNT_ERRORS \
-    SYSMAINT_BOOT_UNIT_FAILURES SYSMAINT_JOURNAL_RECURRING_ERRORS; do
+    SYSMAINT_BOOT_UNIT_FAILURES SYSMAINT_JOURNAL_RECURRING_ERRORS \
+    SYSMAINT_NET_EXPOSED_PORT SYSMAINT_NET_NO_EXPOSED_PORTS \
+    SYSMAINT_SECURITY_UPDATES_PENDING SYSMAINT_SECURITY_UPDATES_NONE \
+    SYSMAINT_SECURITY_GROUPS_BASELINE SYSMAINT_SECURITY_GROUPS_OK \
+    SYSMAINT_SECURITY_GROUP_DRIFT SYSMAINT_SECURITY_CONFIG_BASELINE \
+    SYSMAINT_SECURITY_CONFIG_OK SYSMAINT_SECURITY_CONFIG_DRIFT; do
     if grep -q "\"$finding\"" "$ROOT/config/diagnostic_catalog.json"; then
         pass "Catalog registers $finding"
     else

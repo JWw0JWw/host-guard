@@ -435,6 +435,37 @@ test_module_wiring() {
     done
 }
 
+test_phase7_posture() {
+    section "9. Network Exposure & Security Posture"
+
+    if grep -q 'check_listening_exposure' "$SYSMAINT_ROOT/modules/network/network_audit.sh" \
+        && grep -q 'ALLOWED_EXTERNAL_PORTS' "$SYSMAINT_ROOT/modules/network/network_audit.sh"; then
+        record_pass "Network audit classifies listeners with the external-port allowlist"
+    else
+        record_fail "Network audit misses listener exposure classification"
+    fi
+
+    if grep -q 'check_security_updates' "$SYSMAINT_ROOT/modules/security/security_audit.sh" \
+        && grep -q 'apt-get -s upgrade' "$SYSMAINT_ROOT/modules/security/security_audit.sh"; then
+        record_pass "Security audit checks pending security updates read-only"
+    else
+        record_fail "Security audit misses pending security updates"
+    fi
+
+    if grep -q 'check_security_drift' "$SYSMAINT_ROOT/modules/security/security_audit.sh" \
+        && grep -q 'security-drift' "$SYSMAINT_ROOT/lib/drift_engine.py"; then
+        record_pass "Security audit reads group/config drift from the baseline engine"
+    else
+        record_fail "Security audit is not wired to the security drift engine"
+    fi
+
+    if grep -q '^ALLOWED_EXTERNAL_PORTS=' "$SYSMAINT_ROOT/config/settings.conf"; then
+        record_pass "ALLOWED_EXTERNAL_PORTS is defined in settings.conf"
+    else
+        record_fail "ALLOWED_EXTERNAL_PORTS missing from settings.conf"
+    fi
+}
+
 test_maintenance_remediation_loop() {
     section "7. Maintenance Detect -> Resolve -> Verify Loop"
 
@@ -511,6 +542,7 @@ test_record_finding_contract
 test_remediation_tiers
 test_maintenance_remediation_loop
 test_module_wiring
+test_phase7_posture
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"
