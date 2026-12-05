@@ -236,6 +236,36 @@ else
     fail "Boot journal signatures do not force LC_ALL=C sorting"
 fi
 
+if grep -q 'IGNORED_JOURNAL_REGEX' "$ROOT/modules/investigate/investigate.sh" \
+    && grep -q -- '-o cat' "$ROOT/modules/investigate/investigate.sh"; then
+    pass "Investigate filters journal noise and groups message signatures"
+else
+    fail "Investigate ignores the journal noise filter"
+fi
+
+updates_severity=$(python3 - "$ROOT/config/diagnostic_catalog.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    catalog = json.load(handle)
+
+print(
+    catalog.get("findings", {})
+    .get("SYSMAINT_UPDATES_AVAILABLE", {})
+    .get("default_severity", "")
+)
+PY
+)
+
+if grep -q 'record_finding "INFO" "SYSMAINT_UPDATES_AVAILABLE"' \
+    "$ROOT/modules/maintenance/maintenance_audit.sh" \
+    && [[ "$updates_severity" == "INFO" ]]; then
+    pass "Pending package upgrades are INFO, not a priority finding"
+else
+    fail "Pending package upgrades are not wired as INFO"
+fi
+
 if grep -q '^LARGE_FILE_EXCLUDE_PATHS=' "$ROOT/config/settings.conf" \
     && grep -q 'LARGE_FILE_EXCLUDE_PATHS' "$ROOT/modules/storage/storage_audit.sh"; then
     pass "Large-file exclusions are configurable and applied by storage audit"

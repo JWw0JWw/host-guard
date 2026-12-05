@@ -434,7 +434,7 @@
     },
     "SYSMAINT_UPDATES_AVAILABLE": {
       "category": "maintenance",
-      "default_severity": "NOTICE",
+      "default_severity": "INFO",
       "title": "Pending package updates are available",
       "significance": "Installing available updates applies bugfixes and security patches.",
       "diagnostics": [

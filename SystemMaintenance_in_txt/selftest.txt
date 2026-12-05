@@ -784,6 +784,40 @@ test_noise_filters() {
         record_fail "Journal signatures do not force LC_ALL=C sorting"
     fi
 
+    local investigate_script="$SYSMAINT_ROOT/modules/investigate/investigate.sh"
+
+    if grep -q 'IGNORED_JOURNAL_REGEX' "$investigate_script" \
+        && grep -q -- '-o cat' "$investigate_script"; then
+        record_pass "Investigate filters journal noise and groups message signatures"
+    else
+        record_fail "Investigate ignores the journal noise filter"
+    fi
+
+    local maintenance_script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh"
+    local updates_severity
+
+    updates_severity=$(python3 - "$SYSMAINT_ROOT/config/diagnostic_catalog.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    catalog = json.load(handle)
+
+print(
+    catalog.get("findings", {})
+    .get("SYSMAINT_UPDATES_AVAILABLE", {})
+    .get("default_severity", "")
+)
+PY
+)
+
+    if grep -q 'record_finding "INFO" "SYSMAINT_UPDATES_AVAILABLE"' "$maintenance_script" \
+        && [[ "$updates_severity" == "INFO" ]]; then
+        record_pass "Pending package upgrades are INFO, not a priority finding"
+    else
+        record_fail "Pending package upgrades are not wired as INFO"
+    fi
+
     if (
         SYSMAINT_BOOT_AUDIT_NO_AUTORUN=1
         SYSMAINT_STORAGE_AUDIT_NO_AUTORUN=1

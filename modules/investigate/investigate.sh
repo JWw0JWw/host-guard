@@ -97,10 +97,44 @@ investigate_services() {
 
     section "Stage 2: Current Boot Error-Priority Journal (Grouped)"
     if command_exists journalctl; then
-        journalctl -p 3 -b --no-pager -o short-monotonic 2>/dev/null \
-            | awk '{print $2}' | sort | uniq -c | sort -nr | head -n 15
+        local journal_errors
+        journal_errors=$(journalctl -p 3 -b --no-pager -o cat 2>/dev/null |
+            grep -v '^-- ' || true)
+
+        # Match boot_audit.sh: configured benign desktop/Bluetooth noise never
+        # reaches the investigation output. An empty setting keeps every line.
+        if [[ -n "${IGNORED_JOURNAL_REGEX:-}" && -n "$journal_errors" ]]; then
+            journal_errors=$(printf '%s\n' "$journal_errors" |
+                grep -viE "$IGNORED_JOURNAL_REGEX" || true)
+        fi
+
+        # Ignored transient boot units (e.g. apport-autoreport.service) are
+        # stripped literally, so no regex metacharacters in unit names matter.
+        if [[ -n "${IGNORED_BOOT_UNITS:-}" && -n "$journal_errors" ]]; then
+            local ignored_unit
+            while IFS= read -r ignored_unit; do
+                if [[ -z "$ignored_unit" ]]; then
+                    continue
+                fi
+                journal_errors=$(printf '%s\n' "$journal_errors" |
+                    grep -vF -- "$ignored_unit" || true)
+            done < <(printf '%s\n' "$IGNORED_BOOT_UNITS" |
+                tr ', \t' '\n\n\n' | sed '/^$/d')
+        fi
+
+        # -o cat emits the message only, so grouping reflects the actual
+        # message signature instead of the hostname field (jacobPC).
+        if [[ -n "$journal_errors" ]]; then
+            printf '%s\n' "$journal_errors" |
+                sed -E 's/[0-9]+/N/g' | sort | uniq -c | sort -nr | head -n 15
+        else
+            info "No error-priority journal entries remain after noise filtering."
+        fi
+
         printf '\n--- Recent Error Lines ---\n'
-        journalctl -p 3 -b --no-pager -n 20 2>/dev/null || true
+        if [[ -n "$journal_errors" ]]; then
+            printf '%s\n' "$journal_errors" | head -n 20
+        fi
     fi
 }
 

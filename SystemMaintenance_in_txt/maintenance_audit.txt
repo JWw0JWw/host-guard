@@ -99,8 +99,8 @@ check_pending_updates() {
     upgradable_count=$(apt list --upgradable 2>/dev/null | grep -c '/' || true)
 
     if (( upgradable_count > 0 )); then
-        notice "${upgradable_count} package upgrade(s) available."
-        record_finding "NOTICE" "SYSMAINT_UPDATES_AVAILABLE" \
+        info "${upgradable_count} package upgrade(s) available."
+        record_finding "INFO" "SYSMAINT_UPDATES_AVAILABLE" \
             "${upgradable_count} pending package upgrade(s) available" \
             "apt list --upgradable" ""
     else
