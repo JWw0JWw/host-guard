@@ -529,6 +529,174 @@ test_maintenance_remediation_loop() {
     fi
 }
 
+test_phase8_backup_test_restore() {
+    section "10. Backup Test-Restore Verification"
+
+    local backup_module="$SYSMAINT_ROOT/modules/backup/backup.sh"
+    local workdir archive corrupt output status
+    local staging_before staging_after
+
+    workdir=$(mktemp -d "/tmp/sysmaint_testrestore.XXXXXX")
+    archive="$workdir/sysmaint-selftest.tar.gz"
+    corrupt="$workdir/sysmaint-selftest-corrupt.tar.gz"
+
+    printf 'alpha content\n' > "$workdir/one.txt"
+    mkdir -p "$workdir/nested"
+    printf 'beta content\n' > "$workdir/nested/two.txt"
+
+    tar -czf "$archive" --directory="$workdir" one.txt nested
+    (
+        cd -- "$workdir" &&
+        sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256"
+    )
+
+    staging_before=$(
+        find "${TMPDIR:-/tmp}" -maxdepth 1 -type d \
+            -name 'sysmaint-restore.*' 2>/dev/null | wc -l || true
+    )
+
+    output=$(bash "$backup_module" test-restore "$archive" 2>&1)
+    status=$?
+
+    staging_after=$(
+        find "${TMPDIR:-/tmp}" -maxdepth 1 -type d \
+            -name 'sysmaint-restore.*' 2>/dev/null | wc -l || true
+    )
+
+    if (( status == 0 )) \
+        && [[ "$output" == *"SHA-256 checksum verified"* ]] \
+        && [[ "$output" == *"Test-Restore Complete"* ]] \
+        && [[ "$output" == *"readable and non-empty"* ]]; then
+        record_pass "Test-restore verifies checksum and extracts a readable archive"
+    else
+        record_fail "Test-restore failed on a valid archive: $output"
+    fi
+
+    if (( staging_after == staging_before )); then
+        record_pass "Test-restore removes its isolated staging directory"
+    else
+        record_fail "Test-restore left staging directories behind"
+    fi
+
+    printf 'this is not a gzip stream\n' > "$corrupt"
+
+    if output=$(bash "$backup_module" test-restore "$corrupt" 2>&1); then
+        record_fail "Test-restore accepted a corrupted archive"
+    else
+        record_pass "Test-restore rejects a corrupted archive"
+    fi
+
+    rm -rf -- "$workdir"
+}
+
+test_phase8_duplicate_tiers() {
+    section "11. Duplicate Tiers & Cleanup Safety"
+
+    local engine="$SYSMAINT_ROOT/modules/storage/duplicate_scan.py"
+
+    if python3 - "$engine" <<'PY'
+import importlib.util
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("duplicate_scan", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+assert module.classify_tier([
+    Path("/home/jw/Downloads/photo.jpg"),
+    Path("/home/jw/Pictures/photo.jpg"),
+]) == 1, "same filename must be tier 1"
+
+assert module.classify_tier([
+    Path("/home/jw/Downloads/photo.jpg"),
+    Path("/home/jw/Pictures/other.jpg"),
+]) == 1, "download copies must be tier 1"
+
+assert module.classify_tier([
+    Path("/home/jw/Documents/photo.jpg"),
+    Path("/home/jw/Pictures/other.jpg"),
+]) == 2, "cross-directory duplicates must be tier 2"
+
+assert module.classify_tier([
+    Path("/home/jw/.config/photo.jpg"),
+    Path("/home/jw/Documents/photo.jpg"),
+]) == 3, "hidden paths must be tier 3"
+
+keeper, deletions = module.deletion_plan([
+    Path("/home/jw/a/photo.jpg"),
+    Path("/home/jw/b/photo.jpg"),
+])
+assert keeper == Path("/home/jw/a/photo.jpg")
+assert deletions == [Path("/home/jw/b/photo.jpg")]
+assert keeper not in deletions, "keeper must never be deleted"
+assert module.deletion_plan([Path("/home/jw/only.jpg")]) == (None, [])
+PY
+    then
+        record_pass "Duplicate tiers classify and the last-copy guard keeps one file"
+    else
+        record_fail "Duplicate tier classification or last-copy guard failed"
+    fi
+
+    local workdir reports output status csv
+
+    workdir=$(mktemp -d "/tmp/sysmaint_tiers.XXXXXX")
+    reports="$workdir/.sysmaint-root"
+
+    mkdir -p \
+        "$workdir/Downloads" "$workdir/Pictures" "$workdir/Documents" \
+        "$workdir/Archive" "$workdir/.hidden"
+
+    printf 'same-name duplicates\n' > "$workdir/Downloads/photo.txt"
+    printf 'same-name duplicates\n' > "$workdir/Pictures/photo.txt"
+
+    printf 'cross-directory duplicates\n' > "$workdir/Documents/report.txt"
+    printf 'cross-directory duplicates\n' > "$workdir/Archive/old-report.txt"
+
+    printf 'hidden duplicates\n' > "$workdir/.hidden/secret.txt"
+    printf 'hidden duplicates\n' > "$workdir/Documents/secret.txt"
+
+    output=$(
+        SYSMAINT_ROOT="$reports" python3 "$engine" \
+            --scan-dir "$workdir" --min-size-mib 0 2>&1
+    )
+    status=$?
+    csv=$(ls -1t "$reports"/reports/duplicates_*.csv 2>/dev/null | head -n 1 || true)
+
+    if (( status == 0 )) && [[ -n "$csv" && -f "$csv" ]] \
+        && grep -q ',1,/' "$csv" \
+        && grep -q ',2,/' "$csv" \
+        && grep -q ',3,/' "$csv"; then
+        record_pass "Duplicate scan reports tier 1, tier 2, and tier 3 groups"
+    else
+        record_fail "Duplicate scan missed a tier: ${output}"
+    fi
+
+    local before after clean_output clean_status
+
+    before=$(
+        find "$workdir" -type f -not -path "$reports/*" | wc -l || true
+    )
+    clean_output=$(
+        SYSMAINT_ROOT="$reports" python3 "$engine" \
+            --scan-dir "$workdir" --min-size-mib 0 --clean \
+            < /dev/null 2>&1
+    )
+    clean_status=$?
+    after=$(
+        find "$workdir" -type f -not -path "$reports/*" | wc -l || true
+    )
+
+    if (( clean_status != 0 )) && (( before == after )) \
+        && [[ "$clean_output" == *"requires an interactive terminal"* ]]; then
+        record_pass "Cleanup refuses non-interactive deletion and keeps every copy"
+    else
+        record_fail "Cleanup deleted files without interactive confirmation"
+    fi
+
+    rm -rf -- "$workdir"
+}
+
 # ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
@@ -543,6 +711,8 @@ test_remediation_tiers
 test_maintenance_remediation_loop
 test_module_wiring
 test_phase7_posture
+test_phase8_backup_test_restore
+test_phase8_duplicate_tiers
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

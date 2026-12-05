@@ -132,15 +132,56 @@ check_duplicate_summary() {
     dup_rows=$(tail -n +2 "$latest_dup" 2>/dev/null | wc -l)
     info "Latest duplicate report: $(basename "$latest_dup")"
 
+    local tier1=0 tier2=0 tier3=0
+    local tier_counts=""
+
+    if command_exists python3; then
+        tier_counts=$(python3 - "$latest_dup" 2>/dev/null <<'PY'
+import csv
+import sys
+
+counts = {1: 0, 2: 0, 3: 0}
+
+with open(sys.argv[1], newline="", encoding="utf-8") as handle:
+    reader = csv.DictReader(handle)
+
+    # Older reports predate tier classification.
+    if "Tier" not in (reader.fieldnames or []):
+        raise SystemExit(2)
+
+    for row in reader:
+        try:
+            tier = int(row.get("Tier", ""))
+        except (TypeError, ValueError):
+            continue
+
+        if tier in counts:
+            counts[tier] += 1
+
+print(counts[1], counts[2], counts[3])
+PY
+) || true
+        read -r tier1 tier2 tier3 <<< "${tier_counts:-0 0 0}"
+    fi
+
     if (( dup_rows == 0 )); then
         success "Zero duplicate files recorded in latest scan."
         record_finding "PASS" "SYSMAINT_DUPLICATE_NONE" \
             "Latest duplicate scan found zero duplicate files" "" ""
+    elif [[ -n "$tier_counts" ]]; then
+        notice "Latest scan lists ${dup_rows} duplicate file entries (Tier 1: ${tier1}, Tier 2: ${tier2}, Tier 3: ${tier3})."
+        record_finding "NOTICE" "SYSMAINT_DUPLICATE_FILES" \
+            "Latest duplicate scan lists ${dup_rows} duplicate file entries" \
+            "Report: $(basename "$latest_dup"); Tier 1: ${tier1}; Tier 2: ${tier2}; Tier 3 (hidden/sensitive): ${tier3}" ""
+
+        if (( tier3 > 0 )); then
+            notice "Tier 3 duplicates touch hidden or system paths; review them manually before cleanup."
+        fi
     else
         notice "Latest scan lists ${dup_rows} duplicate file entries."
         record_finding "NOTICE" "SYSMAINT_DUPLICATE_FILES" \
             "Latest duplicate scan lists ${dup_rows} duplicate file entries" \
-            "Report: $(basename "$latest_dup")" ""
+            "Report: $(basename "$latest_dup") (pre-tier format; rescan for tiers)" ""
     fi
 }
 

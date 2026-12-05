@@ -5,8 +5,9 @@
 # File: modules/storage/duplicate_scan.py
 # Version: 0.5.0
 #
-# Read-only duplicate detection using file size and SHA-256.
-# No files are moved, renamed, or deleted.
+# Duplicate detection using file size and SHA-256, classified into
+# cleanup tiers. Scanning stays read-only; --clean adds an explicit,
+# per-group interactive review that always keeps one verified copy.
 # ============================================================
 
 import argparse
@@ -23,7 +24,9 @@ from pathlib import Path
 # Configuration
 # ------------------------------------------------------------
 
-SYSMAINT_ROOT = Path.home() / "SystemMaintenance"
+SYSMAINT_ROOT = Path(
+    os.environ.get("SYSMAINT_ROOT", Path.home() / "SystemMaintenance")
+)
 REPORT_DIR = SYSMAINT_ROOT / "reports"
 
 DEFAULT_MIN_SIZE_MIB = 1
@@ -40,6 +43,73 @@ EXCLUDED_DIR_NAMES = {
 EXCLUDED_RELATIVE_PATHS = {
     Path(".local/share/Trash"),
 }
+
+TIER_LABELS = {
+    1: "same folder or download copy",
+    2: "cross-directory duplicate",
+    3: "hidden or system path",
+}
+
+TIER1_DIR_NAMES = {"downloads", "download", "staging"}
+
+
+# ------------------------------------------------------------
+# Cleanup tier classification
+# ------------------------------------------------------------
+
+def is_hidden(path):
+    """Return True when the file or one of its parents is hidden."""
+
+    for part in path.parts:
+        if part.startswith(".") and part not in {".", ".."}:
+            return True
+
+    return False
+
+
+def in_download_folder(path):
+    """Return True when a parent is a Downloads or staging folder."""
+
+    return any(
+        parent.name.casefold() in TIER1_DIR_NAMES
+        for parent in path.parents
+    )
+
+
+def classify_tier(paths):
+    """Classify a duplicate group into cleanup tiers 1, 2, or 3."""
+
+    # Hidden and system paths are the most sensitive: extra caution.
+    if any(is_hidden(path) for path in paths):
+        return 3
+
+    # Same filename, same folder, or Download/staging copies.
+    names = {path.name for path in paths}
+    parents = {path.parent for path in paths}
+
+    if len(names) == 1 or len(parents) == 1:
+        return 1
+
+    if any(in_download_folder(path) for path in paths):
+        return 1
+
+    return 2
+
+
+def deletion_plan(paths):
+    """Choose one verified keeper and the copies that may be deleted.
+
+    The returned deletions never include the keeper, so a reviewed group
+    always keeps at least one verified copy. Fewer than two files means
+    there is nothing to delete.
+    """
+
+    if len(paths) < 2:
+        return None, []
+
+    keeper = paths[0]
+
+    return keeper, [path for path in paths[1:] if path != keeper]
 
 
 # ------------------------------------------------------------
@@ -164,13 +234,15 @@ def identify_duplicates(files_by_size):
 
         for file_hash, matching_files in groups_by_hash.items():
             if len(matching_files) > 1:
+                ordered_files = sorted(
+                    matching_files,
+                    key=lambda path: str(path).casefold(),
+                )
                 duplicate_groups.append({
                     "size": size,
                     "sha256": file_hash,
-                    "files": sorted(
-                        matching_files,
-                        key=lambda path: str(path).casefold(),
-                    ),
+                    "tier": classify_tier(ordered_files),
+                    "files": ordered_files,
                 })
 
     return duplicate_groups, candidate_count, hashed_count, skipped_count
@@ -192,11 +264,16 @@ def write_reports(duplicate_groups):
 
     total_duplicate_files = 0
     recoverable_bytes = 0
+    tier_groups = defaultdict(int)
+    tier_bytes = defaultdict(int)
 
     for group in duplicate_groups:
         file_count = len(group["files"])
         total_duplicate_files += file_count
-        recoverable_bytes += group["size"] * (file_count - 1)
+        group_recoverable = group["size"] * (file_count - 1)
+        recoverable_bytes += group_recoverable
+        tier_groups[group["tier"]] += 1
+        tier_bytes[group["tier"]] += group_recoverable
 
     # Human-readable report.
     with text_report.open("w", encoding="utf-8") as report:
@@ -209,6 +286,14 @@ def write_reports(duplicate_groups):
             f"Potentially recoverable space: "
             f"{format_bytes(recoverable_bytes)}\n"
         )
+
+        for tier in sorted(TIER_LABELS):
+            report.write(
+                f"Tier {tier} ({TIER_LABELS[tier]}): "
+                f"{tier_groups[tier]} groups, "
+                f"{format_bytes(tier_bytes[tier])} recoverable\n"
+            )
+
         report.write("\n")
 
         if not duplicate_groups:
@@ -217,6 +302,9 @@ def write_reports(duplicate_groups):
         for number, group in enumerate(duplicate_groups, start=1):
             report.write("-" * 60 + "\n")
             report.write(f"GROUP {number}\n")
+            report.write(
+                f"Tier: {group['tier']} ({TIER_LABELS[group['tier']]})\n"
+            )
             report.write(f"File size: {format_bytes(group['size'])}\n")
             report.write(f"SHA-256: {group['sha256']}\n")
 
@@ -235,6 +323,7 @@ def write_reports(duplicate_groups):
             "Group",
             "File Size (bytes)",
             "SHA-256",
+            "Tier",
             "File Path",
         ])
 
@@ -244,10 +333,135 @@ def write_reports(duplicate_groups):
                     number,
                     group["size"],
                     group["sha256"],
+                    group["tier"],
                     str(filepath),
                 ])
 
     return text_report, csv_report, total_duplicate_files, recoverable_bytes
+
+
+# ------------------------------------------------------------
+# Interactive Level 2 cleanup review
+# ------------------------------------------------------------
+
+def review_duplicates(duplicate_groups):
+    """Delete confirmed duplicate copies while keeping one verified copy.
+
+    Every group previews its keeper and candidates, needs an explicit
+    'y' answer, re-verifies the content hashes, and never removes the
+    last verified copy of a group.
+
+    Returns 0 when the review finished and 1 when it needs a terminal.
+    """
+
+    if not sys.stdin.isatty():
+        print(
+            "\nERROR: --clean requires an interactive terminal so every "
+            "deletion is explicitly confirmed.",
+            file=sys.stderr,
+        )
+        print("No files were deleted.", file=sys.stderr)
+        return 1
+
+    deleted_count = 0
+    reclaimed_bytes = 0
+
+    print("\n" + "=" * 60)
+    print("INTERACTIVE DUPLICATE REVIEW (LEVEL 2)")
+    print("=" * 60)
+    print("One verified copy is always preserved in every group.")
+    print("No file is deleted without an explicit 'y' confirmation.")
+
+    for number, group in enumerate(duplicate_groups, start=1):
+        keeper, deletions = deletion_plan(group["files"])
+
+        if keeper is None or not deletions:
+            continue
+
+        print("\n" + "-" * 60)
+        print(
+            f"GROUP {number}/{len(duplicate_groups)} - "
+            f"Tier {group['tier']} ({TIER_LABELS[group['tier']]})"
+        )
+        print(f"File size: {format_bytes(group['size'])}")
+        print(f"SHA-256: {group['sha256']}")
+        print(f"Preserve: {keeper}")
+
+        for filepath in deletions:
+            print(f"Delete:   {filepath}")
+
+        print(
+            f"Delete {len(deletions)} cop(y/ies) and keep {keeper}? [y/N]: ",
+            end="",
+        )
+
+        try:
+            answer = sys.stdin.readline().strip().casefold()
+        except KeyboardInterrupt:
+            print("\nReview interrupted; stopping.")
+            break
+
+        if answer not in {"y", "yes"}:
+            print("Skipped.")
+            continue
+
+        if not keeper.is_file():
+            print(
+                f"Skipped: the preserved copy disappeared: {keeper}",
+                file=sys.stderr,
+            )
+            continue
+
+        try:
+            if calculate_sha256(keeper) != group["sha256"]:
+                print(
+                    f"Skipped: the preserved copy changed: {keeper}",
+                    file=sys.stderr,
+                )
+                continue
+
+        except (PermissionError, OSError) as read_error:
+            print(
+                f"Skipped: the preserved copy is unreadable: {read_error}",
+                file=sys.stderr,
+            )
+            continue
+
+        for filepath in deletions:
+            # Never delete the last verified copy of a group.
+            if not keeper.is_file():
+                print(
+                    "Stopping: the preserved copy is missing.",
+                    file=sys.stderr,
+                )
+                break
+
+            try:
+                if (
+                    not filepath.is_file()
+                    or filepath.stat().st_size != group["size"]
+                    or calculate_sha256(filepath) != group["sha256"]
+                ):
+                    print(f"Skipped: copy changed since the scan: {filepath}")
+                    continue
+
+                filepath.unlink()
+                deleted_count += 1
+                reclaimed_bytes += group["size"]
+                print(f"Deleted: {filepath}")
+
+            except (PermissionError, OSError) as delete_error:
+                print(
+                    f"Failed to delete {filepath}: {delete_error}",
+                    file=sys.stderr,
+                )
+
+    print("\n" + "=" * 60)
+    print(f"Deleted files: {deleted_count}")
+    print(f"Reclaimed space: {format_bytes(reclaimed_bytes)}")
+    print("At least one verified copy of every reviewed group was kept.")
+
+    return 0
 
 
 # ------------------------------------------------------------
@@ -291,6 +505,17 @@ def main():
         help="Minimum file size to examine in MiB (default: $DUPLICATE_MIN_SIZE_MIB or 1).",
     )
 
+    parser.add_argument(
+        "--clean",
+        "--review",
+        action="store_true",
+        dest="clean",
+        help=(
+            "Interactively review duplicate groups and delete confirmed "
+            "copies, always preserving one verified copy per group."
+        ),
+    )
+
     args = parser.parse_args()
 
     minimum_mib = args.min_size_mib
@@ -321,7 +546,10 @@ def main():
     print(f"Scan location: {scan_root}")
     print(f"Minimum file size: {format_bytes(minimum_size)}")
     print("Excluded: cache directories and user Trash")
-    print("Operation: READ ONLY")
+    if args.clean:
+        print("Operation: READ ONLY SCAN + CONFIRMED CLEANUP REVIEW")
+    else:
+        print("Operation: READ ONLY")
     print()
 
     print("[1/3] Discovering eligible files...")
@@ -364,15 +592,34 @@ def main():
     print(f"Duplicate groups: {len(groups):,}")
     print(f"Files in duplicate groups: {duplicate_files:,}")
     print(f"Potentially recoverable space: {format_bytes(recoverable)}")
+
+    for tier in sorted(TIER_LABELS):
+        tier_group_count = sum(
+            1 for group in groups if group["tier"] == tier
+        )
+        print(
+            f"Tier {tier} groups ({TIER_LABELS[tier]}): "
+            f"{tier_group_count:,}"
+        )
+
     print(f"Text report: {text_report}")
     print(f"CSV report:  {csv_report}")
-    print("\nNo files were modified, moved, or deleted.")
+
+    if not args.clean:
+        print("\nNo files were modified, moved, or deleted.")
 
     if discovery_skips or hash_skips:
         print(
             "\nWARNING: Some files could not be examined. "
             "The results may be incomplete."
         )
+
+    if args.clean:
+        if not groups:
+            print("\nNo duplicate groups to review.")
+            return
+
+        sys.exit(review_duplicates(groups))
 
 
 if __name__ == "__main__":

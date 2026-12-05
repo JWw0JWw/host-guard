@@ -294,6 +294,41 @@ else
     pass "Backup verification rejects missing archive"
 fi
 
+if grep -q 'test-restore' "$ROOT/modules/backup/backup.sh" \
+    && grep -q 'mktemp -d' "$ROOT/modules/backup/backup.sh" \
+    && grep -q 'STAGING_DIR' "$ROOT/modules/backup/backup.sh"; then
+    pass "Backup test-restore stages extraction and cleans up"
+else
+    fail "Backup test-restore staging or cleanup missing"
+fi
+
+if bash "$ROOT/modules/backup/backup.sh" test-restore "$ROOT/nonexistent-backup.tar.gz" >/dev/null 2>&1; then
+    fail "Backup test-restore accepts a missing archive"
+else
+    pass "Backup test-restore rejects a missing archive"
+fi
+
+if grep -q 'test-restore ARCHIVE' "$ROOT/sysmaint" \
+    && grep -q 'test-restore ARCHIVE' "$ROOT/modules/backup/backup.sh"; then
+    pass "CLI help documents backup test-restore"
+else
+    fail "CLI help does not document backup test-restore"
+fi
+
+if grep -q 'classify_tier' "$ROOT/modules/storage/duplicate_scan.py" \
+    && grep -q 'deletion_plan' "$ROOT/modules/storage/duplicate_scan.py" \
+    && grep -q -- '--clean' "$ROOT/modules/storage/duplicate_scan.py"; then
+    pass "Duplicate scanner classifies tiers with a last-copy cleanup guard"
+else
+    fail "Duplicate scanner lacks tier classification or cleanup guard"
+fi
+
+if grep -q 'Tier 3' "$ROOT/modules/storage/storage_audit.sh"; then
+    pass "Storage audit summarizes the duplicate tier breakdown"
+else
+    fail "Storage audit misses the duplicate tier breakdown"
+fi
+
 # Final results.
 printf '\n%s\n' "============================================================"
 printf 'PASSED: %d\n' "$PASS"
