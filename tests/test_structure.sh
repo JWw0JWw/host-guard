@@ -129,6 +129,19 @@ for action in clean-cache autoremove journal-clean temp-clean clean-reports upda
     check_action "$action"
 done
 
+# Unified findings engine investigation rendering.
+if python3 "$ROOT/lib/findings_engine.py" render-investigate SYSMAINT_APT_CACHE_LARGE >/dev/null 2>&1; then
+    pass "Findings engine render-investigate supports catalog lookups"
+else
+    fail "Findings engine render-investigate catalog lookup"
+fi
+
+if python3 "$ROOT/lib/findings_engine.py" render-investigate SYSMAINT_NOT_A_REAL_ID >/dev/null 2>&1; then
+    fail "Findings engine render-investigate accepts unknown Finding ID"
+else
+    pass "Findings engine render-investigate rejects unknown Finding ID"
+fi
+
 # Diagnostic catalog validation.
 if python3 "$ROOT/lib/findings_engine.py" validate-catalog "$ROOT/config/diagnostic_catalog.json" >/dev/null 2>&1; then
     pass "Diagnostic catalog validated"

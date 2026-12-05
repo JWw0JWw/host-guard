@@ -51,13 +51,13 @@
 ### Active Issues Identified in Phase 5 Analysis
 
 1. [x] **Step 1 — overview correctness (COMPLETE 2026-12-05):** `overview.sh` now exports `SYSMAINT_OVERVIEW_MODE=1` for all modules, so `diagnostics.sh` takes the no-report path (no `exec > >(tee …)`) and prints "Output included in the overview report." Verified: one overview run created exactly 1 `overview_*.txt` and 0 new `diagnostics_*.txt`; standalone `sysmaint diagnostics` still writes its own report.
-2. ACTIONABLE vs DIAGNOSTIC ACTIONS disagree: `compute_counts` counts NOTICE-with-remediation as actionable, but `render_diagnostic_actions` renders only CRITICAL/WARN.
+2. [x] **Step 2 — engine unification (COMPLETE 2026-12-05):** `findings_engine.py` gained `render-investigate FINDING_ID [KEY=VALUE …] [--catalog PATH]`; `investigate.sh` now delegates to it (inline catalog reader removed). ACTIONABLE is defined once as a remediation at Level <= 3 (NOTICE/WARN/CRITICAL) and reused for counts, remediation candidates, and diagnostics rendering, which now also shows NOTICE actions in an "OPTIONAL / MAINTENANCE ACTIONS (ACTIONABLE NOTICES)" block tagged `[ACTIONABLE]`. `investigate` now exits 1 for unknown Finding IDs. Verified: selftest 36/36; test_structure 77/77; a real overview run reports `1 Actionable` with exactly 1 rendered actionable item.
 3. `BOOT_WARN_SECONDS` is missing from `config/settings.conf` (silent default 60); `DUPLICATE_SCAN_DIR` / `DUPLICATE_MIN_SIZE` are unused (`duplicate_scan.py` hardcodes `$HOME` and `--min-size-mib 1`).
 4. `set -o pipefail` exists only in `backup.sh`; other pipe-heavy audit modules can mask failures.
 
 ### Exact Next Step
 
-Begin **Step 2 — engine unification**: add `render-investigate FINDING_ID [KEY=VALUE…]` to `lib/findings_engine.py`, rewrite `modules/investigate/investigate.sh` to call it instead of its inline Python block, then decide and implement the ACTIONABLE ↔ DIAGNOSTIC ACTIONS rule and assert that invariant in `selftest.sh`.
+Begin **Step 3 — contract hardening**: validate severity and Finding-ID format inside `record_finding` (fail fast instead of selftest-only detection), declare the allowed catalog placeholder names, and collapse `sysmaint test` into a `selftest` alias/shared implementation.
 
 ---
 

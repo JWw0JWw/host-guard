@@ -53,6 +53,62 @@ def parse_context(raw_context: str) -> Dict[str, str]:
     return context
 
 
+ACTIONABLE_SEVERITIES = ("NOTICE", "WARN", "CRITICAL")
+ACTIONABLE_MAX_LEVEL = 3
+
+
+def resolved_commands(finding: Finding, catalog: Dict[str, dict]) -> List[str]:
+    entry = catalog.get(finding.finding_id, {})
+    return [
+        substitute_placeholders(command, finding.context)
+        for command in entry.get("diagnostics", [])
+    ]
+
+
+def remediation_entry(finding: Finding, catalog: Dict[str, dict]):
+    if finding.severity not in ACTIONABLE_SEVERITIES:
+        return None
+
+    remediation = catalog.get(finding.finding_id, {}).get("remediation")
+    if not remediation:
+        return None
+
+    try:
+        level = int(remediation.get("level", 2))
+    except (TypeError, ValueError):
+        level = 2
+
+    if level > ACTIONABLE_MAX_LEVEL:
+        return None
+
+    return remediation
+
+
+def is_actionable(finding: Finding, catalog: Dict[str, dict]) -> bool:
+    return remediation_entry(finding, catalog) is not None
+
+
+def actionable_findings(
+    findings: List[Finding],
+    catalog: Dict[str, dict],
+) -> List[Finding]:
+    """Return deduplicated ACTIONABLE findings in priority order."""
+
+    unique: Dict[tuple, Finding] = {}
+
+    for finding in findings:
+        if not is_actionable(finding, catalog):
+            continue
+
+        signature = (finding.finding_id, tuple(resolved_commands(finding, catalog)))
+        unique.setdefault(signature, finding)
+
+    return sorted(
+        unique.values(),
+        key=lambda f: (-f.rank, f.module, f.finding_id),
+    )
+
+
 def load_catalog(catalog_path: Path = DEFAULT_CATALOG_PATH) -> Dict[str, dict]:
     if not catalog_path.is_file():
         return {}
@@ -108,9 +164,10 @@ def compute_counts(findings: List[Finding], catalog: Dict[str, dict]) -> Dict[st
     for item in findings:
         sev = item.severity if item.severity in counts else "INFO"
         counts[sev] += 1
-        entry = catalog.get(item.finding_id, {})
-        if entry.get("remediation") and item.severity in ("NOTICE", "WARN", "CRITICAL"):
-            counts["ACTIONABLE"] += 1
+
+    # ACTIONABLE is defined once and reused for rendering, so the
+    # reported count always matches the rendered actionable items.
+    counts["ACTIONABLE"] = len(actionable_findings(findings, catalog))
     return counts
 
 
@@ -124,72 +181,93 @@ def determine_overall_status(counts: Dict[str, int]) -> str:
     return "HEALTHY"
 
 
-def render_diagnostic_actions(
+def render_action_blocks(
     findings: List[Finding],
     catalog: Dict[str, dict],
+    actionable_signatures: set,
 ) -> List[str]:
     lines: List[str] = []
-    actionable_findings = [
-        f for f in findings if f.severity in ("CRITICAL", "WARN")
-    ]
-    actionable_findings.sort(key=lambda f: (-f.rank, f.module, f.finding_id))
 
-    lines.append("------------------------------------------------------------")
-    lines.append("DIAGNOSTIC ACTIONS (GENERATED FROM ACTIVE WARNINGS/CRITICALS)")
-    lines.append("------------------------------------------------------------")
-
-    if not actionable_findings:
-        lines.append("No warnings or critical findings detected. No diagnostic commands required.")
-        return lines
-
-    seen_signatures = set()
-
-    for finding in actionable_findings:
+    for finding in findings:
         entry = catalog.get(finding.finding_id, {})
-        significance = entry.get("significance", "")
-        raw_commands = entry.get("diagnostics", [])
-
-        resolved_commands = [
-            substitute_placeholders(cmd, finding.context) for cmd in raw_commands
-        ]
-
-        signature = (finding.finding_id, tuple(resolved_commands))
-        if signature in seen_signatures:
-            continue
-        seen_signatures.add(signature)
+        commands = resolved_commands(finding, catalog)
+        signature = (finding.finding_id, tuple(commands))
+        tag = " [ACTIONABLE]" if signature in actionable_signatures else ""
 
         lines.append("")
-        lines.append(f"[{finding.severity}] {finding.finding_id} ({finding.module})")
+        lines.append(
+            f"[{finding.severity}] {finding.finding_id}{tag} ({finding.module})"
+        )
         lines.append(f"  Finding      : {finding.message}")
         if finding.evidence:
             evidence_single = finding.evidence.replace("\n", " | ")
             lines.append(f"  Evidence     : {evidence_single}")
-        if significance:
-            lines.append(f"  Significance : {significance}")
+        if entry.get("significance"):
+            lines.append(f"  Significance : {entry['significance']}")
 
-        if resolved_commands:
+        if commands:
             lines.append("  Investigate  :")
-            for step, cmd in enumerate(resolved_commands, start=1):
-                lines.append(f"    {step}. {cmd}")
+            for step, command in enumerate(commands, start=1):
+                lines.append(f"    {step}. {command}")
         else:
             lines.append("  Investigate  : Review module output above for details.")
 
     return lines
+
+
+def render_diagnostic_actions(
+    findings: List[Finding],
+    catalog: Dict[str, dict],
+) -> List[str]:
+    actionable = actionable_findings(findings, catalog)
+    actionable_signatures = {
+        (f.finding_id, tuple(resolved_commands(f, catalog))) for f in actionable
+    }
+
+    priority: List[Finding] = []
+    seen_signatures = set()
+    for finding in sorted(
+        [f for f in findings if f.severity in ("CRITICAL", "WARN")],
+        key=lambda f: (-f.rank, f.module, f.finding_id),
+    ):
+        signature = (finding.finding_id, tuple(resolved_commands(finding, catalog)))
+        if signature in seen_signatures:
+            continue
+        seen_signatures.add(signature)
+        priority.append(finding)
+
+    optional = [f for f in actionable if f.severity == "NOTICE"]
+
+    lines: List[str] = []
+    lines.append("------------------------------------------------------------")
+    lines.append("DIAGNOSTIC ACTIONS (GENERATED FROM ACTIVE WARNINGS/CRITICALS)")
+    lines.append("------------------------------------------------------------")
+
+    if not priority and not optional:
+        lines.append("No warnings or critical findings detected. No diagnostic commands required.")
+        return lines
+
+    if priority:
+        lines.extend(render_action_blocks(priority, catalog, actionable_signatures))
+    else:
+        lines.append("")
+        lines.append("No warnings or critical findings detected.")
+
+    if optional:
+        lines.append("")
+        lines.append("OPTIONAL / MAINTENANCE ACTIONS (ACTIONABLE NOTICES)")
+        lines.append("------------------------------------------------------------")
+        lines.extend(render_action_blocks(optional, catalog, actionable_signatures))
+
+    return lines
+
 
 def render_remediation_candidates(
     findings: List[Finding],
     catalog: Dict[str, dict],
 ) -> List[str]:
     lines: List[str] = []
-    candidates = []
-
-    for finding in findings:
-        if finding.severity not in ("NOTICE", "WARN", "CRITICAL"):
-            continue
-        entry = catalog.get(finding.finding_id, {})
-        rem = entry.get("remediation")
-        if rem:
-            candidates.append((finding, rem))
+    candidates = actionable_findings(findings, catalog)
 
     if not candidates:
         return lines
@@ -198,17 +276,14 @@ def render_remediation_candidates(
     lines.append("AUTOMATED & GUIDED REMEDIATION CANDIDATES")
     lines.append("------------------------------------------------------------")
 
-    seen_cmds = set()
-    for finding, rem in candidates:
-        cmd = substitute_placeholders(rem.get("command", ""), finding.context)
-        if not cmd or cmd in seen_cmds:
-            continue
-        seen_cmds.add(cmd)
+    for finding in candidates:
+        rem = catalog.get(finding.finding_id, {}).get("remediation") or {}
+        command = substitute_placeholders(rem.get("command", ""), finding.context)
         level = rem.get("level", 2)
-        desc = rem.get("description", finding.message)
-        lines.append(f"  [Level {level}] {desc}")
+        description = rem.get("description", finding.message)
+        lines.append(f"  [Level {level}] {description}")
         lines.append(f"            Finding : {finding.message}")
-        lines.append(f"            Command : {cmd}")
+        lines.append(f"            Command : {command or '(no command defined)'}")
 
     return lines
 
@@ -293,6 +368,79 @@ def render_overview_sections(
     raise ValueError(f"Unknown overview render mode: {mode}")
 
 
+def render_investigate(argv: List[str]) -> int:
+    catalog_path = DEFAULT_CATALOG_PATH
+    finding_id = ""
+    context_args: List[str] = []
+
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg in ("--catalog", "-c"):
+            if index + 1 >= len(argv):
+                print("ERROR: --catalog requires a path", file=sys.stderr)
+                return 2
+            catalog_path = Path(argv[index + 1])
+            index += 2
+            continue
+        if not finding_id:
+            finding_id = arg
+        else:
+            context_args.append(arg)
+        index += 1
+
+    if not finding_id:
+        print(
+            "Usage: findings_engine.py render-investigate FINDING_ID "
+            "[KEY=VALUE ...] [--catalog PATH]",
+            file=sys.stderr,
+        )
+        return 2
+
+    if not catalog_path.is_file():
+        print(f"[FAIL] Diagnostic catalog not found: {catalog_path}")
+        return 1
+
+    catalog = load_catalog(catalog_path)
+    entry = catalog.get(finding_id)
+    if not entry:
+        print(f"[FAIL] Unknown Finding ID: {finding_id}")
+        return 1
+
+    context: Dict[str, str] = {}
+    for arg in context_args:
+        if "=" in arg:
+            key, value = arg.split("=", 1)
+        else:
+            key, value = "UNIT", arg
+        if key.strip():
+            context[key.strip()] = value.strip()
+
+    print(f"Category     : {entry.get('category', 'unknown')}")
+    print(f"Severity     : {entry.get('default_severity', 'INFO')}")
+    print(f"Title        : {entry.get('title', '')}")
+    print(f"Significance : {entry.get('significance', '')}")
+
+    diagnostics = entry.get("diagnostics", [])
+    if diagnostics:
+        print("")
+        print("Recommended Diagnostic Commands:")
+        for number, command in enumerate(diagnostics, start=1):
+            print(f"  {number}. {substitute_placeholders(command, context)}")
+
+    remediation = entry.get("remediation")
+    if remediation:
+        print("")
+        print(f"Guided Remediation (Level {remediation.get('level', 2)}):")
+        print(f"  Action  : {remediation.get('description', '')}")
+        print(
+            "  Command : "
+            + substitute_placeholders(remediation.get("command", ""), context)
+        )
+
+    return 0
+
+
 def validate_catalog(catalog_path: Path) -> int:
     if not catalog_path.is_file():
         print(f"ERROR: Catalog not found at {catalog_path}", file=sys.stderr)
@@ -342,7 +490,7 @@ def main() -> int:
 
     if not cli_args:
         print(
-            "Usage: findings_engine.py (render-module | render-overview | validate-catalog) ...",
+            "Usage: findings_engine.py (render-module | render-overview | render-investigate | validate-catalog) ...",
             file=sys.stderr,
         )
         return 2
@@ -376,6 +524,9 @@ def main() -> int:
         if output:
             print(output)
         return 0
+
+    if command == "render-investigate":
+        return render_investigate(cli_args)
 
     print(f"Unknown command: {command}", file=sys.stderr)
     return 2

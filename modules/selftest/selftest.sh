@@ -146,7 +146,7 @@ test_findings_engine_pipeline() {
 2026-01-01 00:00:00	selftest	CRITICAL	SYSMAINT_SECURITY_UID0_EXTRA	Synthetic critical finding	uid0=root,fake	
 EOF
 
-    local counts_out diag_out
+    local counts_out diag_out actionable_count rendered_actionable
     counts_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
     diag_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview diagnostics "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
     rm -f -- "$tmp_findings"
@@ -161,6 +161,41 @@ EOF
         record_pass "Context placeholder substitution ({UNIT} -> demo.service) verified"
     else
         record_fail "Context placeholder substitution failed in diagnostic output"
+    fi
+
+    actionable_count="${counts_out##*$'\t'}"
+    rendered_actionable=$(printf '%s\n' "$diag_out" | grep -cE '^\[(CRITICAL|WARN|NOTICE)\] SYSMAINT_[A-Z0-9_]+ \[ACTIONABLE\]' || true)
+    if [[ "$actionable_count" == "$rendered_actionable" ]]; then
+        record_pass "ACTIONABLE count ($actionable_count) matches rendered actionable diagnostics"
+    else
+        record_fail "ACTIONABLE count ($actionable_count) != rendered actionable diagnostics ($rendered_actionable)"
+    fi
+
+    if [[ "$diag_out" == *"[NOTICE] SYSMAINT_APT_CACHE_LARGE"*"[ACTIONABLE]"* ]]; then
+        record_pass "ACTIONABLE NOTICE rendered in the optional/maintenance section"
+    else
+        record_fail "ACTIONABLE NOTICE missing from diagnostic actions"
+    fi
+
+    local investigate_out investigate_ctx_out
+    investigate_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_APT_CACHE_LARGE 2>&1 || true)
+    if [[ "$investigate_out" == *"du -sh /var/cache/apt/archives"* && "$investigate_out" == *"Guided Remediation (Level 2)"* ]]; then
+        record_pass "render-investigate renders catalog diagnostics and remediation"
+    else
+        record_fail "render-investigate output incomplete: $investigate_out"
+    fi
+
+    investigate_ctx_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_SERVICE_FAILURE UNIT=demo.service 2>&1 || true)
+    if [[ "$investigate_ctx_out" == *"systemctl status demo.service --no-pager -l"* ]]; then
+        record_pass "render-investigate applies {KEY} context substitution"
+    else
+        record_fail "render-investigate context substitution failed"
+    fi
+
+    if python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_NOT_A_REAL_ID >/dev/null 2>&1; then
+        record_fail "render-investigate accepted an unknown Finding ID"
+    else
+        record_pass "render-investigate rejects unknown Finding IDs"
     fi
 }
 
