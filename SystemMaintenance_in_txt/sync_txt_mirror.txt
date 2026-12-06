@@ -88,7 +88,7 @@ collect_mirror_sources() {
 
         MIRROR_SOURCES["$stem"]="$relative"
     done < <(git -C "$SYSMAINT_ROOT" ls-files -z -- \
-        '*.sh' '*.py' '*.json' '*.conf' '*.md' 'sysmaint')
+        '*.sh' '*.bash' '*.py' '*.json' '*.conf' '*.md' 'sysmaint')
 }
 
 sync_mirrors() {
@@ -230,7 +230,7 @@ def count(node):
     return directories, files
 
 
-lines = [sys.argv[1]]
+lines = [Path(sys.argv[1]).name]
 render(tree, "", lines)
 directories, files = count(tree)
 lines.append("")

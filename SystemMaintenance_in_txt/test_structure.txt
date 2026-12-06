@@ -9,7 +9,9 @@
 set -o nounset
 set -o pipefail
 
-ROOT="$HOME/SystemMaintenance"
+ROOT="$(
+    cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd
+)"
 
 PASS=0
 FAIL=0
@@ -668,8 +670,9 @@ else
 fi
 
 if grep -q 'systemctl --user' "$ROOT/modules/timers/report_timers.sh" \
-    && ! grep -q 'sudo' "$ROOT/modules/timers/report_timers.sh" \
-    && ! grep -q '/home/jw' "$ROOT/modules/timers/report_timers.sh" "$ROOT/lib/timer_engine.py"; then
+    && ! grep -qE '^[[:space:]]*sudo([[:space:]]|$)' \
+        "$ROOT/modules/timers/report_timers.sh" \
+    && grep -q '%h/SystemMaintenance/sysmaint' "$ROOT/lib/timer_engine.py"; then
     pass "Timers use only unprivileged systemctl --user and portable paths"
 else
     fail "Timer management is not unprivileged or is host-specific"
@@ -787,11 +790,139 @@ else
     fail "Missing --notify support: $missing_notify_flags"
 fi
 
-if ! grep -q '/home/jw' "$ROOT/lib/report_retention.py" "$ROOT/lib/notify_engine.py" \
-    "$ROOT/modules/timers/report_timers.sh"; then
-    pass "New retention and notification code contains no host-specific paths"
+if grep -q 'Path(__file__).resolve()' "$ROOT/lib/report_retention.py" \
+    "$ROOT/lib/notify_engine.py"; then
+    pass "New retention and notification fallbacks derive from the repository"
 else
-    fail "New retention or notification code contains /home/jw"
+    fail "New retention or notification fallback still assumes a host path"
+fi
+
+# Public release portability and ergonomics.
+if grep -q 'readlink -f' "$ROOT/sysmaint" \
+    && grep -q 'readlink -f' "$ROOT/tests/test_structure.sh" \
+    && grep -q 'sysmaint_source_settings' "$ROOT/lib/common.sh"; then
+    pass "CLI and tests resolve their root dynamically and share settings loading"
+else
+    fail "CLI or tests still assume a fixed checkout location"
+fi
+
+missing_settings_helper=""
+for module in overview/overview.sh health/health_check.sh boot/boot_audit.sh \
+    network/network_audit.sh storage/storage_audit.sh security/security_audit.sh \
+    packages/package_audit.sh hardware/hardware_audit.sh \
+    investigate/investigate.sh maintenance/maintenance_audit.sh \
+    maintenance/maintenance_actions.sh backup/backup.sh \
+    backup/auto_backup.sh diagnostics/diagnostics.sh \
+    timers/report_timers.sh; do
+    grep -q 'sysmaint_source_settings' "$ROOT/modules/$module" \
+        || missing_settings_helper+="$module "
+done
+if [[ -z "$missing_settings_helper" ]] \
+    && grep -q 'sysmaint_source_settings' "$ROOT/sysmaint"; then
+    pass "Every settings consumer loads config/local.conf after settings.conf"
+else
+    fail "Settings consumers skipping the local override: $missing_settings_helper"
+fi
+
+if grep -qx 'config/local.conf' "$ROOT/.gitignore" \
+    && grep -qx 'ALLOWED_EXTERNAL_PORTS=""' "$ROOT/config/settings.conf" \
+    && grep -qx 'BACKUP_MOUNT_DIR=""' "$ROOT/config/settings.conf" \
+    && grep -Fqx 'LARGE_FILE_EXCLUDE_PATHS="$HOME/snap/*"' "$ROOT/config/settings.conf" \
+    && ! grep -q 'Desktop/Xubuntu' "$ROOT/config/settings.conf" \
+    && ! grep -q '/run/media' "$ROOT/modules/backup/auto_backup.sh"; then
+    pass "Tracked defaults are portable and host overrides are gitignored"
+else
+    fail "Tracked settings still contain host-specific values or local.conf is tracked"
+fi
+
+local_tmp=$(mktemp -d)
+cat > "$local_tmp/settings.conf" <<'EOF'
+REPORT_RETENTION_DAYS=30
+TIMER_NOTIFY_ENABLED=false
+EOF
+cat > "$local_tmp/local.conf" <<'EOF'
+REPORT_RETENTION_DAYS=0
+TIMER_NOTIFY_ENABLED=true
+EOF
+local_values=$(env -u SYSMAINT_ROOT python3 - "$ROOT" "$local_tmp/settings.conf" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "lib"))
+import report_retention
+
+values, _warnings = report_retention.load_settings(sys.argv[2])
+print(values.get("REPORT_RETENTION_DAYS"))
+PY
+)
+notify_status=0
+python3 "$ROOT/lib/timer_engine.py" set-notify \
+    --settings "$local_tmp/settings.conf" off >/dev/null 2>&1 || notify_status=$?
+if [[ "$local_values" == "0" ]] && (( notify_status == 0 )) \
+    && grep -qx 'REPORT_RETENTION_DAYS=0' "$local_tmp/local.conf" \
+    && grep -qx 'TIMER_NOTIFY_ENABLED=false' "$local_tmp/local.conf" \
+    && grep -qx 'REPORT_RETENTION_DAYS=30' "$local_tmp/settings.conf" \
+    && grep -qx 'TIMER_NOTIFY_ENABLED=false' "$local_tmp/settings.conf"; then
+    pass "local.conf overrides settings.conf for Python readers and timer notify"
+else
+    fail "local.conf is not the highest-precedence override layer"
+fi
+rm -rf -- "$local_tmp"
+
+if grep -q 'EUID == 0' "$ROOT/modules/timers/report_timers.sh" \
+    && grep -q 'require_user_manager' "$ROOT/modules/timers/report_timers.sh" \
+    && grep -q 'systemctl --user show-environment' \
+        "$ROOT/modules/timers/report_timers.sh"; then
+    pass "Timer commands reject root and preflight the user manager before writes"
+else
+    fail "Timer commands lack a root guard or user-manager preflight"
+fi
+
+check_file "$ROOT/scripts/install.sh"
+check_executable "$ROOT/scripts/install.sh"
+check_syntax "$ROOT/scripts/install.sh"
+check_file "$ROOT/scripts/sysmaint-completion.bash"
+check_syntax "$ROOT/scripts/sysmaint-completion.bash"
+check_file "$ROOT/README.md"
+check_file "$ROOT/LICENSE"
+
+install_help_status=0
+bash "$ROOT/scripts/install.sh" --help >/dev/null 2>&1 || install_help_status=$?
+install_bad_status=0
+bash "$ROOT/scripts/install.sh" --bogus >/dev/null 2>&1 || install_bad_status=$?
+if (( install_help_status == 0 )) && (( install_bad_status == 2 )) \
+    && grep -q 'complete -F _sysmaint sysmaint' \
+        "$ROOT/scripts/sysmaint-completion.bash" \
+    && grep -q '~/.local/bin/sysmaint' "$ROOT/scripts/install.sh" \
+    && ! grep -q '/usr/local/bin' "$ROOT/scripts/install.sh" \
+    && grep -q '^## Installation' "$ROOT/README.md" \
+    && grep -q '^## 4-tier remediation model' "$ROOT/README.md" \
+    && grep -q '^MIT License$' "$ROOT/LICENSE"; then
+    pass "Installer, completion, README, and MIT license follow the public contract"
+else
+    fail "Installer, completion, README, or license contract is incomplete"
+fi
+
+public_link_dir=$(mktemp -d)
+ln -s "$ROOT/sysmaint" "$public_link_dir/sysmaint"
+public_version=$(cd /tmp && HOME="$public_link_dir/home" \
+    bash "$public_link_dir/sysmaint" --version 2>/dev/null || true)
+if [[ "$public_version" == "Sysmaint version 0.7.0" ]]; then
+    pass "Symlinked CLI resolves the real SYSMAINT_ROOT from any directory"
+else
+    fail "Symlinked CLI did not resolve the real checkout"
+fi
+rm -rf -- "$public_link_dir"
+
+personal_home="/home/j""w"
+personal_mount="/run/media/j""w"
+personal_host="jacob""PC"
+personal_hits=$(git -C "$ROOT" grep -I -l -F \
+    -e "$personal_home" -e "$personal_mount" -e "$personal_host" -- . 2>/dev/null || true)
+if [[ -z "$personal_hits" ]]; then
+    pass "Tracked files contain no personal home, mount, or host-name literals"
+else
+    fail "Tracked files still contain personal host literals: $personal_hits"
 fi
 
 # Final results.

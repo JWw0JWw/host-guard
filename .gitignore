@@ -10,3 +10,6 @@ snapshots/
 logs/
 backups/
 .agents/
+
+# Host-specific overrides (personal paths, ports, backup mounts)
+config/local.conf

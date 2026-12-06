@@ -43,9 +43,12 @@ The toolkit has completed its core feature roadmap (Phases 1–9), including all
 ```text
 SystemMaintenance/
 ├── sysmaint                          # Main CLI entrypoint and command router
+├── README.md                         # Installation, quickstart, modules, safety model & configuration
+├── LICENSE                           # MIT license
 ├── config/
 │   ├── diagnostic_catalog.json       # Central catalog of SYSMAINT_* IDs, significance, diagnostics & remediation
-│   └── settings.conf                 # User-configurable thresholds, ignore filters, schedules & retention values
+│   ├── settings.conf                 # Portable tracked thresholds, ignore filters, schedules & retention values
+│   └── local.conf                    # Host-specific overrides (gitignored; loaded after settings.conf)
 ├── lib/
 │   ├── common.sh                     # Shared logging, output helpers, report capture & Bash findings API
 │   ├── findings_engine.py            # Severity ranking, compact digests, placeholder substitution & catalog validator
@@ -74,6 +77,8 @@ SystemMaintenance/
 │   ├── selftest/selftest.sh          # Toolkit self-audit (files, syntax, catalog cross-ref, contracts & probes)
 │   └── timers/report_timers.sh       # Unprivileged systemd user report timers (status/enable/disable/interval/reset)
 ├── scripts/
+│   ├── install.sh                    # Unprivileged ~/.local/bin installer and safe uninstaller
+│   ├── sysmaint-completion.bash      # Static Bash command/report completion
 │   └── sync_txt_mirror.sh            # Checkpoint sync: plain-text mirror + tracked-file repository tree
 ├── docs/
 │   └── SystemMaintenance_Tree.txt    # Tracked repository directory tree
@@ -135,6 +140,7 @@ The v0.7.0 milestone covers three report-automation features: toggleable `system
    - Missing `notify-send`, no GUI/D-Bus session, a delivery timeout, or an unwritable state path logs `INFO` and exits `0`; notifications never change the report/audit exit code and never use modal actions. Tests use `SYSMAINT_NOTIFY_DRY_RUN`/`SYSMAINT_NOTIFY_SEND` and temp state so no real popup is sent.
 4. **GitHub Release Readiness:**
    - Eliminate host-specific hardcoded paths or usernames in tracked defaults (derive paths from `$SYSMAINT_ROOT` / `$HOME`), maintain a clear `README.md` with installation, quickstart, configuration, and safety-model documentation, and keep terminal formatting crisp and consistent across all commands.
+   - Public release assets are `README.md`, the MIT `LICENSE`, `scripts/install.sh`, and `scripts/sysmaint-completion.bash`; host-specific values belong only in the gitignored `config/local.conf`, which is loaded immediately after `config/settings.conf`. The installer is unprivileged, refuses unrelated symlink/file collisions, never edits shell profiles or `/usr/local/bin`, and can be exercised safely under a temporary `HOME`. Timer commands reject root and preflight the unprivileged systemd user manager before writing units.
 
 ---
 
@@ -143,5 +149,5 @@ Before considering any task complete, agents **must** run and pass:
 1. `python3 lib/findings_engine.py validate-catalog config/diagnostic_catalog.json` (whenever catalog entries are modified).
 2. `sysmaint selftest` (verifies required files, `bash -n`, `py_compile`, JSON catalog schema, cross-module `SYSMAINT_*` ID registration, contracts, and module behavior).
 3. `bash tests/test_structure.sh` (verifies structural assertions, CLI command registration, `pipefail` hygiene, and non-destructive argument guards).
-4. Whenever new files, commands, settings, or maintenance actions are added, update `tests/test_structure.sh` and `modules/selftest/selftest.sh` to cover them, including dual retention (selftest section 20) and notifications (section 21).
+4. Whenever new files, commands, settings, or maintenance actions are added, update `tests/test_structure.sh` and `modules/selftest/selftest.sh` to cover them, including dual retention (selftest section 20), notifications (section 21), and public-release portability/ergonomics (section 22).
 5. Update `PROGRESS.md` and run `bash scripts/sync_txt_mirror.sh` (followed by `bash scripts/sync_txt_mirror.sh --check`) so `SystemMaintenance_in_txt/` and `docs/SystemMaintenance_Tree.txt` remain current.

@@ -624,33 +624,33 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 assert module.classify_tier([
-    Path("/home/jw/Downloads/photo.jpg"),
-    Path("/home/jw/Pictures/photo.jpg"),
+    Path("/home/user/Downloads/photo.jpg"),
+    Path("/home/user/Pictures/photo.jpg"),
 ]) == 1, "same filename must be tier 1"
 
 assert module.classify_tier([
-    Path("/home/jw/Downloads/photo.jpg"),
-    Path("/home/jw/Pictures/other.jpg"),
+    Path("/home/user/Downloads/photo.jpg"),
+    Path("/home/user/Pictures/other.jpg"),
 ]) == 1, "download copies must be tier 1"
 
 assert module.classify_tier([
-    Path("/home/jw/Documents/photo.jpg"),
-    Path("/home/jw/Pictures/other.jpg"),
+    Path("/home/user/Documents/photo.jpg"),
+    Path("/home/user/Pictures/other.jpg"),
 ]) == 2, "cross-directory duplicates must be tier 2"
 
 assert module.classify_tier([
-    Path("/home/jw/.config/photo.jpg"),
-    Path("/home/jw/Documents/photo.jpg"),
+    Path("/home/user/.config/photo.jpg"),
+    Path("/home/user/Documents/photo.jpg"),
 ]) == 3, "hidden paths must be tier 3"
 
 keeper, deletions = module.deletion_plan([
-    Path("/home/jw/a/photo.jpg"),
-    Path("/home/jw/b/photo.jpg"),
+    Path("/home/user/a/photo.jpg"),
+    Path("/home/user/b/photo.jpg"),
 ])
-assert keeper == Path("/home/jw/a/photo.jpg")
-assert deletions == [Path("/home/jw/b/photo.jpg")]
+assert keeper == Path("/home/user/a/photo.jpg")
+assert deletions == [Path("/home/user/b/photo.jpg")]
 assert keeper not in deletions, "keeper must never be deleted"
-assert module.deletion_plan([Path("/home/jw/only.jpg")]) == (None, [])
+assert module.deletion_plan([Path("/home/user/only.jpg")]) == (None, [])
 PY
     then
         record_pass "Duplicate tiers classify and the last-copy guard keeps one file"
@@ -1629,7 +1629,7 @@ test_report_timers() {
         "$SYSMAINT_ROOT" "$HOME" 2>/dev/null || true)
     if [[ "$service_unit" == *"Type=oneshot"* ]] \
         && [[ "$service_unit" == *"overview --quiet"* ]] \
-        && [[ "$service_unit" != *"/home/jw"* ]]; then
+        && [[ "$service_unit" == *'%h/SystemMaintenance/sysmaint'* ]]; then
         record_pass "service units run the audit with --quiet and a portable path"
     else
         record_fail "service unit rendering is missing --quiet or hardcodes a home path"
@@ -2246,6 +2246,133 @@ test_report_notifications() {
     SYSMAINT_LOG_FILE="$saved_log"
 }
 
+test_public_release_portability() {
+    section "22. Public Release Portability & Ergonomics"
+
+    local sandbox home settings base local fake status output version completion
+
+    sandbox=$(mktemp -d "/tmp/sysmaint_public.XXXXXX")
+    home="$sandbox/home"
+    mkdir -p "$home" "$sandbox/bin" "$sandbox/config"
+
+    ln -s "$SYSMAINT_ROOT/sysmaint" "$sandbox/bin/sysmaint"
+    output=$(cd /tmp && HOME="$home" bash "$sandbox/bin/sysmaint" --version 2>&1)
+    if [[ "$output" == "Sysmaint version 0.7.0" ]]; then
+        record_pass "symlinked CLI resolves the real checkout from any directory"
+    else
+        record_fail "symlinked CLI did not resolve the real checkout: $output"
+    fi
+
+    output=$(env -u SYSMAINT_ROOT python3 - "$SYSMAINT_ROOT" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "lib"))
+import notify_engine
+import report_retention
+
+print(report_retention.default_root().resolve())
+print(notify_engine.default_root().resolve())
+PY
+)
+    expected_root=$(readlink -f -- "$SYSMAINT_ROOT")
+    if [[ "$output" == "$expected_root"$'\n'"$expected_root" ]]; then
+        record_pass "Python fallback roots derive from their own repository location"
+    else
+        record_fail "Python fallback roots still assume a host path: $output"
+    fi
+
+    settings="$sandbox/config/settings.conf"
+    printf 'APT_CACHE_WARN_MB=111\nREPORT_RETENTION_DAYS=30\nTIMER_NOTIFY_ENABLED=false\n' \
+        > "$settings"
+    printf 'APT_CACHE_WARN_MB=222\nREPORT_RETENTION_DAYS=0\nTIMER_NOTIFY_ENABLED=true\n' \
+        > "$sandbox/config/local.conf"
+
+    output=$(SYSMAINT_ROOT="$SYSMAINT_ROOT" SYSMAINT_SETTINGS_FILE="$settings" bash -c \
+        'source "$SYSMAINT_ROOT/lib/common.sh"; sysmaint_source_settings; printf "%s" "$APT_CACHE_WARN_MB"' \
+        2>/dev/null || true)
+    local_python=$(python3 - "$SYSMAINT_ROOT" "$settings" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "lib"))
+import report_retention
+
+values, _warnings = report_retention.load_settings(sys.argv[2])
+print(values.get("REPORT_RETENTION_DAYS"))
+PY
+)
+
+    status=0
+    python3 "$SYSMAINT_ROOT/lib/timer_engine.py" set-notify \
+        --settings "$settings" off >/dev/null 2>&1 || status=$?
+
+    if [[ "$output" == "222" ]] && [[ "$local_python" == "0" ]] \
+        && (( status == 0 )) \
+        && grep -qx 'REPORT_RETENTION_DAYS=0' "$sandbox/config/local.conf" \
+        && grep -qx 'TIMER_NOTIFY_ENABLED=false' "$sandbox/config/local.conf" \
+        && grep -qx 'REPORT_RETENTION_DAYS=30' "$settings" \
+        && grep -qx 'TIMER_NOTIFY_ENABLED=false' "$settings"; then
+        record_pass "shell, Python, and timer readers all honor local.conf precedence"
+    else
+        record_fail "local.conf did not override settings.conf for one or more readers"
+    fi
+
+    fake="$sandbox/fakebin"
+    mkdir -p "$fake"
+    printf '#!/bin/sh\nexit 1\n' > "$fake/systemctl"
+    chmod +x "$fake/systemctl"
+
+    status=0
+    PATH="$fake:$PATH" SYSMAINT_TIMER_DRY_RUN=0 \
+        SYSMAINT_TIMER_UNIT_DIR="$sandbox/units" \
+        bash "$SYSMAINT_ROOT/modules/timers/report_timers.sh" \
+        enable overview >/dev/null 2>&1 || status=$?
+
+    if (( status != 0 )) && [[ ! -e "$sandbox/units/sysmaint-report-overview.service" ]] \
+        && [[ ! -e "$sandbox/units/sysmaint-report-overview.timer" ]]; then
+        record_pass "broken systemd user manager fails before writing any units"
+    else
+        record_fail "broken user manager left partial units or exited successfully"
+    fi
+
+    status=0
+    HOME="$home" bash "$SYSMAINT_ROOT/scripts/install.sh" >/dev/null 2>&1 || status=$?
+    completion=0
+    version=$(HOME="$home" "$home/.local/bin/sysmaint" --version 2>/dev/null || true)
+    [[ "$version" == "Sysmaint version 0.7.0" ]] || completion=1
+    [[ -L "$home/.local/bin/sysmaint" ]] || completion=1
+    HOME="$home" bash "$SYSMAINT_ROOT/scripts/install.sh" \
+        --uninstall >/dev/null 2>&1 || status=$?
+    if (( status == 0 )) && (( completion == 0 )) \
+        && [[ ! -e "$home/.local/bin/sysmaint" ]]; then
+        record_pass "installer installs, verifies, and uninstalls under a temporary HOME"
+    else
+        record_fail "installer temp-HOME lifecycle failed"
+    fi
+
+    status=0
+    SYSMAINT_SETTINGS_FILE="$settings" \
+        bash "$SYSMAINT_ROOT/modules/backup/auto_backup.sh" >/dev/null 2>&1 || status=$?
+    if (( status == 0 )); then
+        record_pass "auto-backup exits cleanly when BACKUP_MOUNT_DIR is unset"
+    else
+        record_fail "auto-backup failed without a configured mount"
+    fi
+
+    source "$SYSMAINT_ROOT/scripts/sysmaint-completion.bash"
+    COMP_WORDS=(sysmaint timer "")
+    COMP_CWORD=2
+    _sysmaint
+    if [[ " ${COMPREPLY[*]} " == *" enable "* ]]; then
+        record_pass "tab completion lists timer actions without side effects"
+    else
+        record_fail "tab completion did not list timer actions"
+    fi
+
+    rm -rf -- "$sandbox"
+}
+
 # ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
@@ -2272,6 +2399,7 @@ test_report_capture_parity
 test_report_timers
 test_report_retention
 test_report_notifications
+test_public_release_portability
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

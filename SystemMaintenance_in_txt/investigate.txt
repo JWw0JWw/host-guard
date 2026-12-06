@@ -16,9 +16,7 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SYSMAINT_ROOT/lib/common.sh"
 
 SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-if [[ -f "$SYSMAINT_CONFIG" ]]; then
-    source "$SYSMAINT_CONFIG"
-fi
+sysmaint_source_settings "$SYSMAINT_CONFIG"
 
 # Reject unexpected arguments before running any diagnostics.
 if (( $# > 2 )); then
@@ -131,7 +129,7 @@ investigate_services() {
         fi
 
         # -o cat emits the message only, so grouping reflects the actual
-        # message signature instead of the hostname field (jacobPC).
+        # message signature instead of the hostname field.
         if [[ -n "$journal_errors" ]]; then
             printf '%s\n' "$journal_errors" |
                 sed -E 's/[0-9]+/N/g' | sort | uniq -c | sort -nr | head -n 15

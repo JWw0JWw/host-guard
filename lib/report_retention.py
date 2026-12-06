@@ -59,7 +59,10 @@ SETTINGS_PATTERN = re.compile(
 
 def default_root():
     return Path(
-        os.environ.get("SYSMAINT_ROOT", str(Path.home() / "SystemMaintenance"))
+        os.environ.get(
+            "SYSMAINT_ROOT",
+            str(Path(__file__).resolve().parent.parent),
+        )
     )
 
 
@@ -82,42 +85,49 @@ def default_settings_path():
 
 
 def load_settings(settings_path):
-    """Read only the numeric retention keys from the Bash config."""
+    """Read numeric retention keys, then host overrides in local.conf."""
 
     values = {}
     warnings = []
 
-    path = Path(settings_path)
-    if not path.is_file():
-        return values, warnings
+    base = Path(settings_path)
+    candidates = [base]
+    local = base.with_name("local.conf")
+    if local != base:
+        candidates.append(local)
 
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
-        return values, [f"cannot read settings file {path}: {exc}"]
-
-    for raw_line in lines:
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
+    for path in candidates:
+        if not path.is_file():
             continue
 
-        match = SETTINGS_PATTERN.match(line)
-        if not match:
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError as exc:
+            warnings.append(f"cannot read settings file {path}: {exc}")
             continue
 
-        key = match.group("key")
-        value = match.group("value").strip().strip('"').strip("'")
+        for raw_line in lines:
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
 
-        # Empty values intentionally fall back to the built-in default.
-        if not value:
-            continue
+            match = SETTINGS_PATTERN.match(line)
+            if not match:
+                continue
 
-        if value.isdigit():
-            values[key] = int(value)
-        else:
-            warnings.append(
-                f"ignoring non-numeric {key} value in {path}; using the built-in default"
-            )
+            key = match.group("key")
+            value = match.group("value").strip().strip('"').strip("'")
+
+            # Empty values intentionally fall back to the built-in default.
+            if not value:
+                continue
+
+            if value.isdigit():
+                values[key] = int(value)
+            else:
+                warnings.append(
+                    f"ignoring non-numeric {key} value in {path}; using the built-in default"
+                )
 
     return values, warnings
 

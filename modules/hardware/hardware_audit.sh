@@ -18,9 +18,7 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SYSMAINT_ROOT/lib/common.sh"
 
 SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-if [[ -f "$SYSMAINT_CONFIG" ]]; then
-    source "$SYSMAINT_CONFIG"
-fi
+sysmaint_source_settings "$SYSMAINT_CONFIG"
 
 TEMP_WARN_C="${TEMP_WARN_C:-80}"
 TEMP_CRIT_C="${TEMP_CRIT_C:-95}"

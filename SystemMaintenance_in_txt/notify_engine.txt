@@ -44,7 +44,10 @@ REPORT_LABELS = {
 
 def default_root():
     return Path(
-        os.environ.get("SYSMAINT_ROOT", str(Path.home() / "SystemMaintenance"))
+        os.environ.get(
+            "SYSMAINT_ROOT",
+            str(Path(__file__).resolve().parent.parent),
+        )
     )
 
 

@@ -10,7 +10,10 @@
 # Core paths
 # ------------------------------------------------------------
 
-SYSMAINT_ROOT="${SYSMAINT_ROOT:-$HOME/SystemMaintenance}"
+SYSMAINT_ROOT="${SYSMAINT_ROOT:-$(
+    cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd
+)}"
+export SYSMAINT_ROOT
 SYSMAINT_LOG_DIR="$SYSMAINT_ROOT/logs"
 SYSMAINT_LOG_FILE="$SYSMAINT_LOG_DIR/sysmaint.log"
 SYSMAINT_FINDINGS_ENGINE="$SYSMAINT_ROOT/lib/findings_engine.py"
@@ -23,6 +26,23 @@ SYSMAINT_NOTIFY_STATE_DIR="${SYSMAINT_NOTIFY_STATE_DIR:-$SYSMAINT_ROOT/snapshots
 
 # Python report/notification helpers and child modules use these paths.
 export SYSMAINT_REPORTS_DIR SYSMAINT_SETTINGS_FILE SYSMAINT_NOTIFY_STATE_DIR
+
+# Load tracked defaults followed by optional host-specific overrides.
+sysmaint_source_settings() {
+    local settings_file="${1:-$SYSMAINT_SETTINGS_FILE}"
+    local local_file
+
+    local_file="$(dirname -- "$settings_file")/local.conf"
+
+    if [[ -f "$settings_file" ]]; then
+        # shellcheck disable=SC1090
+        source "$settings_file"
+    fi
+    if [[ -f "$local_file" ]]; then
+        # shellcheck disable=SC1090
+        source "$local_file"
+    fi
+}
 
 mkdir -p "$SYSMAINT_LOG_DIR"
 

@@ -16,9 +16,7 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SYSMAINT_ROOT/lib/common.sh"
 
 SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-if [[ -f "$SYSMAINT_CONFIG" ]]; then
-    source "$SYSMAINT_CONFIG"
-fi
+sysmaint_source_settings "$SYSMAINT_CONFIG"
 
 # Tests source this module to exercise helpers without a full audit run.
 if [[ -n "${SYSMAINT_PACKAGES_NO_AUTORUN:-}" ]]; then

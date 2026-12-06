@@ -9,7 +9,10 @@
 set -o nounset
 set -o pipefail
 
-SYSMAINT_ROOT="$HOME/SystemMaintenance"
+SYSMAINT_ROOT="$(
+    cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd
+)"
+export SYSMAINT_ROOT
 
 # ------------------------------------------------------------
 # Load shared library
@@ -26,13 +29,12 @@ source "$SYSMAINT_ROOT/lib/common.sh"
 # Load configuration
 # ------------------------------------------------------------
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
+SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
 
-if [[ -f "$SYSMAINT_CONFIG" ]]; then
-    source "$SYSMAINT_CONFIG"
-else
+if [[ ! -f "$SYSMAINT_CONFIG" ]]; then
     warning "Configuration file missing."
 fi
+sysmaint_source_settings "$SYSMAINT_CONFIG"
 
 SYSMAINT_VERSION="0.7.0"
 
@@ -116,10 +118,8 @@ Report output:
         sysmaint health --quiet
         sysmaint boot --full
 
-Project location:
-    ~/SystemMaintenance
-
 HELP
+    printf '\nProject location:\n    %s\n' "$SYSMAINT_ROOT"
 }
 
 # ------------------------------------------------------------
@@ -201,9 +201,8 @@ case "${1:-help}" in
     duplicates)
         # Honor DUPLICATE_* settings; explicit CLI flags still override
         # them because argparse keeps the last occurrence of a flag.
-        if [[ -f "$SYSMAINT_ROOT/config/settings.conf" ]]; then
-            source "$SYSMAINT_ROOT/config/settings.conf"
-        fi
+        sysmaint_source_settings \
+            "${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
         python3 "$SYSMAINT_ROOT/modules/storage/duplicate_scan.py" \
             --scan-dir "${DUPLICATE_SCAN_DIR:-$HOME}" \
             --min-size-mib "${DUPLICATE_MIN_SIZE_MIB:-1}" \

@@ -20,9 +20,7 @@ source "$SYSMAINT_ROOT/lib/common.sh"
 
 SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
 
-if [[ -f "$SYSMAINT_CONFIG" ]]; then
-    source "$SYSMAINT_CONFIG"
-fi
+sysmaint_source_settings "$SYSMAINT_CONFIG"
 
 REPORTS_DIR="${SYSMAINT_REPORTS_DIR:-$SYSMAINT_ROOT/reports}"
 export SYSMAINT_REPORTS_DIR="$REPORTS_DIR"

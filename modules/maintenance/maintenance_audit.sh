@@ -16,9 +16,7 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SYSMAINT_ROOT/lib/common.sh"
 
 SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
-if [[ -f "$SYSMAINT_CONFIG" ]]; then
-    source "$SYSMAINT_CONFIG"
-fi
+sysmaint_source_settings "$SYSMAINT_CONFIG"
 
 APT_CACHE_WARN_MB="${APT_CACHE_WARN_MB:-500}"
 JOURNAL_WARN_MB="${JOURNAL_WARN_MB:-500}"

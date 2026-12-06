@@ -18,9 +18,7 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SYSMAINT_ROOT/lib/common.sh"
 
 SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
-if [[ -f "$SYSMAINT_CONFIG" ]]; then
-    source "$SYSMAINT_CONFIG"
-fi
+sysmaint_source_settings "$SYSMAINT_CONFIG"
 
 TIMER_ENGINE="$SYSMAINT_ROOT/lib/timer_engine.py"
 TIMER_UNIT_DIR="${SYSMAINT_TIMER_UNIT_DIR:-$HOME/.config/systemd/user}"
@@ -69,6 +67,7 @@ Intervals:
     `default` re-renders a timer with its configured default.
 
 Notes:
+    Run this as your desktop user, never through sudo/root.
     A user timer runs while your systemd user manager is active.
     `loginctl enable-linger` can keep schedules running while
     logged out (manual step; Sysmaint never asks for root).
@@ -84,6 +83,25 @@ usage_error() {
     error "$1"
     info "Usage: sysmaint timer (status|enable|disable|interval|reset|notify|help) [report]"
     exit 2
+}
+
+# Unit/drop-in writes require a reachable systemd user manager. The probe
+# runs before mutation so a broken D-Bus session cannot leave partial units.
+require_user_manager() {
+    [[ "${SYSMAINT_TIMER_DRY_RUN:-0}" == "1" ]] && return 0
+
+    if ! command_exists systemctl; then
+        error "systemctl is unavailable; scheduled report timers cannot be managed."
+        info "Install systemd, or use SYSMAINT_TIMER_DRY_RUN=1 only for sandboxed tests."
+        return 1
+    fi
+
+    if ! systemctl --user show-environment >/dev/null 2>&1; then
+        error "The systemd user manager is unreachable in this session."
+        info "Run 'sysmaint timer' from a graphical login with a working user D-Bus session."
+        info "For headless systems, enable linger after logging in normally."
+        return 1
+    fi
 }
 
 report_is_valid() {
@@ -318,6 +336,8 @@ write_timer_unit() {
 enable_report_timer() {
     local report="$1" interval calendar
 
+    require_user_manager || exit 1
+
     if timer_is_enabled "$report"; then
         # Keep an already-enabled timer in sync with the current preference.
         if [[ "${TIMER_NOTIFY_ENABLED:-false}" == "true" ]]; then
@@ -376,6 +396,8 @@ disable_report_timer() {
 
 set_report_interval() {
     local report="$1" value="$2" interval calendar
+
+    require_user_manager || exit 1
 
     if [[ "$value" == "default" ]]; then
         if ! interval=$(configured_interval "$report"); then
@@ -475,6 +497,8 @@ notify_timer_toggle() {
             ;;
     esac
 
+    require_user_manager || exit 1
+
     if ! python3 "$TIMER_ENGINE" set-notify \
         --settings "$SYSMAINT_CONFIG" "$value" >/dev/null; then
         error "Unable to update TIMER_NOTIFY_ENABLED in $SYSMAINT_CONFIG"
@@ -544,6 +568,14 @@ fi
 
 action="$1"
 shift
+
+if [[ "$action" != "help" && "$action" != "-h" && "$action" != "--help" ]]; then
+    if (( EUID == 0 )); then
+        error "SYSMAINT report timers are unprivileged systemd user units."
+        info "Do not run 'sysmaint timer' with sudo/root; run it as your desktop user."
+        exit 2
+    fi
+fi
 
 case "$action" in
     status)

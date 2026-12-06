@@ -160,12 +160,25 @@ def set_notify(settings_path: str, value: str) -> int:
         print("ERROR: notify value must be 'on' or 'off'", file=sys.stderr)
         return 2
 
-    path = Path(settings_path)
-    if not path.is_file():
-        print(f"ERROR: settings file not found: {path}", file=sys.stderr)
+    base = Path(settings_path)
+    if not base.is_file():
+        print(f"ERROR: settings file not found: {base}", file=sys.stderr)
         return 1
 
     enabled = "true" if normalized == "on" else "false"
+
+    # local.conf wins at runtime. Update an existing override there instead
+    # of changing a base value that would be shadowed; never create it here.
+    path = base
+    local = base.with_name("local.conf")
+    if local.is_file():
+        try:
+            local_text = local.read_text(encoding="utf-8")
+        except OSError as exc:
+            print(f"ERROR: unable to read {local}: {exc}", file=sys.stderr)
+            return 1
+        if re.search(r"^TIMER_NOTIFY_ENABLED=", local_text, re.MULTILINE):
+            path = local
 
     try:
         lines = path.read_text(encoding="utf-8").splitlines(keepends=True)

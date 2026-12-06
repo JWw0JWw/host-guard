@@ -12,7 +12,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SYSMAINT_ROOT/lib/common.sh"
-source "$SYSMAINT_ROOT/config/settings.conf"
+SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
+sysmaint_source_settings "$SYSMAINT_CONFIG"
 
 # ------------------------------------------------------------
 # Help

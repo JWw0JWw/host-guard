@@ -11,13 +11,22 @@ set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
-MOUNT="/run/media/jw/034e4a7c-2f08-4919-a698-63815ff4880c"
+
+source "$SYSMAINT_ROOT/lib/common.sh"
+SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
+sysmaint_source_settings "$SYSMAINT_CONFIG"
+
+MOUNT="${BACKUP_MOUNT_DIR:-}"
+if [[ -z "$MOUNT" ]]; then
+    info "Automatic external backup is disabled; set BACKUP_MOUNT_DIR in config/local.conf."
+    exit 0
+fi
 
 if ! mountpoint -q "$MOUNT"; then
     exit 0
 fi
 
-# A. Back up ~/SystemMaintenance (keeps 5 newest)
+# A. Back up the SystemMaintenance repository (keeps 5 newest)
 SYS_DEST="$MOUNT/SysMaintBackups"
 mkdir -p "$SYS_DEST"
 if ! find "$SYS_DEST" -maxdepth 1 -type f -name "sysmaint-project-*.tar.gz" -mtime -7 | grep -q .; then

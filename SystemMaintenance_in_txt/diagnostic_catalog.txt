@@ -914,7 +914,7 @@
       ],
       "remediation": {
         "level": 4,
-        "guidance": "Identify the owning service and bind it to loopback (127.0.0.1 / [::1]), or add the port to ALLOWED_EXTERNAL_PORTS in config/settings.conf if the exposure is intentional. Never expose a service without a firewall and authentication.",
+        "guidance": "Identify the owning service and bind it to loopback (127.0.0.1 / [::1]), or add the port to ALLOWED_EXTERNAL_PORTS in config/settings.conf (prefer config/local.conf for host-specific allowlists) if the exposure is intentional. Never expose a service without a firewall and authentication.",
         "description": "Manual listener exposure review",
         "requires_confirm": true,
         "dry_run": null,

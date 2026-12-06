@@ -1,10 +1,13 @@
-/home/jw/SystemMaintenance
+SystemMaintenance
 ├── .gitignore
 ├── AGENTS.md
+├── LICENSE
 ├── PROGRESS.md
+├── README.md
 ├── SystemMaintenance_in_txt/
 │   ├── AGENTS.txt
 │   ├── PROGRESS.txt
+│   ├── README.txt
 │   ├── SystemMaintenance_Tree.txt
 │   ├── auto_backup.txt
 │   ├── backup.txt
@@ -18,6 +21,7 @@
 │   ├── findings_engine.txt
 │   ├── hardware_audit.txt
 │   ├── health_check.txt
+│   ├── install.txt
 │   ├── investigate.txt
 │   ├── maintenance_actions.txt
 │   ├── maintenance_audit.txt
@@ -32,6 +36,7 @@
 │   ├── settings.txt
 │   ├── storage_audit.txt
 │   ├── sync_txt_mirror.txt
+│   ├── sysmaint-completion.txt
 │   ├── sysmaint.txt
 │   ├── test_structure.txt
 │   └── timer_engine.txt
@@ -85,10 +90,12 @@
 │       └── report_timers.sh
 ├── reports/
 ├── scripts/
-│   └── sync_txt_mirror.sh
+│   ├── install.sh
+│   ├── sync_txt_mirror.sh
+│   └── sysmaint-completion.bash
 ├── snapshots/
 ├── sysmaint
 └── tests/
     └── test_structure.sh
 
-25 directories, 66 files
+25 directories, 73 files

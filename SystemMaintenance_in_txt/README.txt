@@ -1,0 +1,269 @@
+# SystemMaintenance (`sysmaint`)
+
+`SystemMaintenance` (command name `sysmaint`) is a lightweight, transparent
+Linux system-health, diagnostic, and controlled-remediation toolkit for
+Ubuntu/Debian-based systems. Version **0.7.0**.
+
+The project is read-only by default. Routine audits never modify system state,
+never change permissions, and never prompt for a root password. Remediation is a
+separate, explicit action workflow with a preview and confirmation gate.
+
+## Principles
+
+1. **Read-only audits by default.** Health, boot, network, storage, hardware,
+   security, packages, diagnostics, maintenance audit, investigate, trends,
+   changes, and overview never alter the system during inspection.
+2. **Diagnostic-first reporting.** Every non-`PASS` result maps to a stable
+   `SYSMAINT_*` finding ID in `config/diagnostic_catalog.json`, so reports can
+   render exact investigation commands and compact terminal digests.
+3. **Tiered remediation safety.** Destructive or system-altering actions live
+   only in explicit action workflows such as `maintenance_actions.sh`,
+   `backup.sh`, and `duplicate_scan.py --clean`. They preview, confirm, and
+   verify; Level 4 findings are manual guidance only.
+4. **Portability.** No personal usernames, hostnames, or host-specific mount
+   UUIDs are required in tracked defaults. Host-specific values belong in the
+   ignored `config/local.conf`.
+
+## Requirements
+
+- Ubuntu or Debian with Bash and Python 3 (standard library only)
+- No `pip` packages or virtual environment
+- Optional utilities are detected gracefully: `systemctl`, `journalctl`, `ss`,
+  `ip`, `sensors`, `smartctl`, `notify-send`, `tar`, `gzip`, `sha256sum`,
+  `findmnt`, `dpkg-query`, and `apt-get`
+
+## Installation
+
+```bash
+git clone https://github.com/your-name/SystemMaintenance.git
+cd SystemMaintenance
+./scripts/install.sh
+```
+
+The installer is unprivileged. It creates `~/.local/bin/sysmaint` as a symlink
+to this checkout, reports whether `~/.local/bin` is on `PATH`, initializes the
+runtime directories, and adds a best-effort bash-completion symlink under
+`~/.local/share/bash-completion/completions/`. It never edits shell profiles,
+never uses root, and never installs into `/usr/local/bin`.
+
+If `~/.local/bin` is not on `PATH`, add it yourself:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Verify:
+
+```bash
+sysmaint --version
+sysmaint help
+```
+
+Uninstall the symlinks without touching reports, snapshots, backups, or settings:
+
+```bash
+./scripts/install.sh --uninstall
+```
+
+The installer refuses to replace or delete an unrelated file or symlink.
+
+## Quickstart
+
+```bash
+sysmaint overview              # all read-only audits, compact digest
+sysmaint overview --full       # stream the complete saved report
+sysmaint overview --quiet      # counts and report path only
+
+sysmaint health
+sysmaint boot
+sysmaint network
+sysmaint storage
+sysmaint hardware
+sysmaint security
+sysmaint packages
+sysmaint diagnostics
+sysmaint maintenance
+sysmaint maintenance audit
+sysmaint investigate services
+sysmaint duplicates
+```
+
+Every report-writing command saves its complete report under `reports/` and
+prints a compact digest. Add `--full` for the complete report or `--quiet` for
+counts and the saved path. `--notify` requests a one-time desktop notification
+on a manual run.
+
+## The 11 modules
+
+| Command | Purpose |
+| --- | --- |
+| `health` | Disk, inode, RAM/swap, CPU load, zombies, units, reboot state |
+| `boot` | Boot timing, categorized kernel/journal faults, crashes |
+| `network` | Gateway, DNS, interface errors, external-listener exposure |
+| `storage` | Filesystems, read-only mounts, fstab, large files, duplicates |
+| `hardware` | Thermal sensors, kernel throttling, SMART drive health |
+| `security` | UID 0, firewall, AppArmor, tmp permissions, updates, drift |
+| `packages` | dpkg/APT consistency, held packages, package inventory |
+| `diagnostics` | Hardware and OS environment inventory |
+| `maintenance` | Reclaimable space audit and catalog-driven actions |
+| `investigate` | Targeted read-only deep dive by topic or Finding ID |
+| `overview` | Master report combining all read-only audits |
+
+`duplicates` is the storage module's duplicate scanner. It is read-only by
+default and classifies duplicates into Tier 1 (same filename or download copy),
+Tier 2 (cross-directory), and Tier 3 (hidden/system path). `--clean` is an
+interactive Level 2 action that previews each group and keeps one verified copy.
+
+## Exit codes and severity
+
+- `0`: success or a deliberately cancelled interactive prompt
+- `1`: runtime/operational failure, or an unknown finding ID
+- `2`: invalid CLI usage, argument-count mismatch, or contract violation
+
+Severities are `PASS`, `INFO`, `NOTICE`, `WARN`, and `CRITICAL`. `ACTIONABLE`
+is derived for `NOTICE`/`WARN`/`CRITICAL` findings that have a Level 1–3
+remediation entry.
+
+## 4-tier remediation model
+
+- **Level 1 — Safe automatic:** expired or count-exceeded reports and SysMaint
+  staging files. `--auto` may be used only here.
+- **Level 2 — Interactive cleanup:** APT cache, autoremove, journal vacuuming,
+  `systemd-tmpfiles --clean`, duplicate review. Preview and ask `[y/N]`.
+- **Level 3 — Guided remediation:** failed units, firewall/AppArmor, package DB
+  or mount issues. Print diagnostics and repair commands; never auto-execute.
+- **Level 4 — Manual intervention only:** thermal/SMART alerts, exposed ports,
+  security drift, world-writable sensitive paths, filesystem corruption, kernel
+  panics/OOMs, unexpected UID 0. Print guidance only.
+
+Filesystem repair (`fsck`) is never run automatically on mounted filesystems.
+
+## Scheduled report timers
+
+Scheduled reports use unprivileged `systemd --user` timers:
+
+```bash
+sysmaint timer status
+sysmaint timer enable overview
+sysmaint timer disable overview
+sysmaint timer interval health hourly
+sysmaint timer interval health default
+sysmaint timer reset overview
+sysmaint timer notify on
+sysmaint timer notify off
+sysmaint timer notify status
+```
+
+Supported reports are `overview`, `health`, `boot`, `network`, `storage`,
+`security`, `packages`, `maintenance`, `hardware`, and `duplicates`. Intervals
+accept `hourly`, `daily`, `weekly`, `monthly`, or a quoted systemd `OnCalendar=`
+expression.
+
+Timer units live in `~/.config/systemd/user/sysmaint-report-<report>.{service,timer}`.
+Scheduled services run with `--quiet`, so their reports match manual runs.
+Notifications are toggled through `TIMER_NOTIFY_ENABLED` and a service drop-in;
+existing `.service` units are never regenerated.
+
+`sysmaint timer` must not run through `sudo`/root. Run it as your normal desktop
+user. In headless or broken D-Bus sessions the command fails cleanly before
+writing units. A user timer needs an active `systemd` user manager; consider
+`loginctl enable-linger` if schedules must survive logout (a manual step; this
+toolkit never asks for root).
+
+## Report retention
+
+Reports are bounded by both age and per-type count:
+
+- `REPORT_RETENTION_DAYS=30` is the default age.
+- `MAX_REPORTS_*` caps each type (overview 12, health 30, boot 30, network 30,
+  storage 12, hardware 12, security 30, packages 12, diagnostics 12,
+  maintenance 30, duplicates 6).
+- A positive cap keeps the newest N reports of that type.
+- `0` disables count pruning for that type; age retention still applies.
+- Missing, empty, or invalid values use the built-in defaults.
+- `REPORT_RETENTION_DAYS=0` keeps reports written today: the cutoff is today's
+  midnight, so a just-written report survives automatic pruning.
+
+Paired `.txt` and `.csv` reports are pruned together. Other report names and
+non-report files are never touched. Retention runs automatically after every
+saved report and on demand:
+
+```bash
+sysmaint maintenance clean-reports --auto
+```
+
+## Desktop notifications
+
+Desktop notifications are off by default (`TIMER_NOTIFY_ENABLED=false`). Scheduled
+runs notify only while enabled; manual report commands notify only with
+`--notify`. The first report of a type establishes a baseline, and later
+notifications show only new `NOTICE`/`WARN`/`CRITICAL` findings.
+
+`notify-send` is optional. On a headless/SSH session, a missing `notify-send`, or
+an unavailable D-Bus session, delivery is skipped with an `INFO` log and the
+report exit code is unchanged. Tests use dry-run mode and a temporary state
+directory, so they never send real popups.
+
+## Configuration
+
+Portable defaults are tracked in `config/settings.conf`. Put host-specific
+overrides in `config/local.conf`, which is ignored by git and loaded immediately
+after the tracked defaults:
+
+```bash
+# config/local.conf (never committed)
+LARGE_FILE_EXCLUDE_PATHS="$HOME/snap/*:$HOME/Desktop/your-image.iso"
+ALLOWED_EXTERNAL_PORTS="5353"
+BACKUP_MOUNT_DIR="/media/$USER/backup-drive"
+```
+
+`ALLOWED_EXTERNAL_PORTS` is empty by default; list any external TCP/UDP ports
+you intentionally expose. `BACKUP_MOUNT_DIR` is empty by default, which disables
+the unattended external backup runner; set it to the mount point of the backup
+drive to enable it. No personal mount UUID is required in tracked files.
+
+Other useful keys include `DISK_WARN_PERCENT`, `TEMP_WARN_C`, `TEMP_CRIT_C`,
+`LARGE_FILE_SIZE`, `TEMP_FILE_AGE_DAYS`, `TIMER_INTERVAL_*`, and the
+`MAX_REPORTS_*` caps.
+
+## Backups and automation
+
+```bash
+sysmaint backup inspect
+sysmaint backup create DESTINATION project --yes
+sysmaint backup list DESTINATION
+sysmaint backup verify ARCHIVE
+sysmaint backup test-restore ARCHIVE
+```
+
+`auto_backup.sh` is the unattended external-drive runner. It reads
+`BACKUP_MOUNT_DIR` from the settings/local layer and exits with an `INFO` no-op
+when it is empty or the drive is not mounted. It never writes to a guessed mount
+point.
+
+## Safety boundaries
+
+- Audits do not install packages, change firewall rules, edit system files, or
+  kill processes.
+- Remediation is limited to the four tiers above and always previews/confirms.
+- Reports, snapshots, logs, and backups are runtime artifacts and are gitignored.
+- There is no telemetry and no background network service.
+- No root credentials are stored or requested for routine checks.
+
+## Development
+
+```bash
+python3 lib/findings_engine.py validate-catalog config/diagnostic_catalog.json
+./sysmaint selftest
+bash tests/test_structure.sh
+bash scripts/sync_txt_mirror.sh
+bash scripts/sync_txt_mirror.sh --check
+```
+
+`SystemMaintenance_in_txt/` and `docs/SystemMaintenance_Tree.txt` are generated
+plain-text mirrors of tracked sources and the repository tree; keep them in sync at
+every checkpoint.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
