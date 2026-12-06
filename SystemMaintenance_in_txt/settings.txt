@@ -60,3 +60,18 @@ DUPLICATE_MIN_SIZE_MIB=1
 
 # Externally bound TCP/UDP ports considered expected (space/comma separated)
 ALLOWED_EXTERNAL_PORTS="5353"
+
+# Report timers (systemd user units managed by `sysmaint timer ...`).
+# Accepted values: hourly, daily, weekly, monthly, or a raw systemd
+# OnCalendar= expression containing '*' (quote values with spaces).
+# An empty value keeps the built-in default for that report.
+TIMER_INTERVAL_OVERVIEW="weekly"
+TIMER_INTERVAL_HEALTH="daily"
+TIMER_INTERVAL_BOOT="daily"
+TIMER_INTERVAL_NETWORK="daily"
+TIMER_INTERVAL_STORAGE="weekly"
+TIMER_INTERVAL_SECURITY="daily"
+TIMER_INTERVAL_PACKAGES="weekly"
+TIMER_INTERVAL_MAINTENANCE="daily"
+TIMER_INTERVAL_HARDWARE="weekly"
+TIMER_INTERVAL_DUPLICATES="monthly"

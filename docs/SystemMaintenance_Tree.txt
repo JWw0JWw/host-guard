@@ -24,13 +24,15 @@
 │   ├── network_audit.txt
 │   ├── overview.txt
 │   ├── package_audit.txt
+│   ├── report_timers.txt
 │   ├── security_audit.txt
 │   ├── selftest.txt
 │   ├── settings.txt
 │   ├── storage_audit.txt
 │   ├── sync_txt_mirror.txt
 │   ├── sysmaint.txt
-│   └── test_structure.txt
+│   ├── test_structure.txt
+│   └── timer_engine.txt
 ├── backups/
 ├── config/
 │   ├── diagnostic_catalog.json
@@ -42,7 +44,8 @@
 │   ├── baseline_engine.py
 │   ├── common.sh
 │   ├── drift_engine.py
-│   └── findings_engine.py
+│   ├── findings_engine.py
+│   └── timer_engine.py
 ├── logs/
 ├── modules/
 │   ├── backup/
@@ -71,9 +74,11 @@
 │   │   └── security_audit.sh
 │   ├── selftest/
 │   │   └── selftest.sh
-│   └── storage/
-│       ├── duplicate_scan.py
-│       └── storage_audit.sh
+│   ├── storage/
+│   │   ├── duplicate_scan.py
+│   │   └── storage_audit.sh
+│   └── timers/
+│       └── report_timers.sh
 ├── reports/
 ├── scripts/
 │   └── sync_txt_mirror.sh
@@ -82,4 +87,4 @@
 └── tests/
     └── test_structure.sh
 
-24 directories, 58 files
+25 directories, 62 files

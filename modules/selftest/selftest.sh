@@ -1455,6 +1455,349 @@ test_phase9_hardware_thermal() {
 }
 
 # ------------------------------------------------------------
+# 18. Report capture parity for every standalone audit
+# ------------------------------------------------------------
+
+test_report_capture_parity() {
+    section "18. Standalone Report Capture Parity"
+
+    local reports_dir="$SYSMAINT_ROOT/reports"
+    local entry name script marker title
+    local before after status output report_file line_count
+    local sandbox_home=""
+
+    local -a modules=(
+        "health|$SYSMAINT_ROOT/modules/health/health_check.sh|System Overview|SYSMAINT SYSTEM HEALTH AUDIT"
+        "boot|$SYSMAINT_ROOT/modules/boot/boot_audit.sh|System Boot Timing|SYSMAINT BOOT & KERNEL AUDIT"
+        "network|$SYSMAINT_ROOT/modules/network/network_audit.sh|Network Interfaces & Default Gateway|SYSMAINT NETWORK AUDIT"
+        "storage|$SYSMAINT_ROOT/modules/storage/storage_audit.sh|Mounted Filesystem Overview|SYSMAINT STORAGE AUDIT"
+        "packages|$SYSMAINT_ROOT/modules/packages/package_audit.sh|Package Database Integrity|SYSMAINT PACKAGES AUDIT"
+    )
+
+    sandbox_home=$(mktemp -d "/tmp/sysmaint_capture_home.XXXXXX")
+
+    for entry in "${modules[@]}"; do
+        IFS='|' read -r name script marker title <<< "$entry"
+
+        local -a run_env=()
+        [[ "$name" == "storage" ]] && run_env=(HOME="$sandbox_home")
+
+        before=$(find "$reports_dir" -maxdepth 1 -name "${name}_*.txt" | wc -l)
+        output=$(env "${run_env[@]}" bash "$script" 2>&1)
+        status=$?
+        after=$(find "$reports_dir" -maxdepth 1 -name "${name}_*.txt" | wc -l)
+        report_file=$(ls -1t "$reports_dir"/"${name}"_*.txt 2>/dev/null | head -n 1 || true)
+
+        if (( status == 0 )) && (( after == before + 1 )) \
+            && [[ -s "$report_file" ]] \
+            && grep -qF "$marker" "$report_file" \
+            && grep -q 'Report saved to:' "$report_file"; then
+            record_pass "$name default run saves reports/${name}_<stamp>.txt"
+        else
+            record_fail "$name default run did not save its report (exit $status)"
+        fi
+
+        if [[ "$output" == *"$title"* ]] \
+            && [[ "$output" == *"CONCERNS ("* ]] \
+            && [[ "$output" == *"Full detail: sysmaint $name --full"* ]] \
+            && [[ "$output" != *"$marker"* ]]; then
+            record_pass "$name terminal shows the compact digest only"
+        else
+            record_fail "$name terminal output is not compact"
+        fi
+
+        output=$(env "${run_env[@]}" bash "$script" --quiet 2>&1)
+        status=$?
+        line_count=$(printf '%s\n' "$output" | wc -l)
+        if (( status == 0 )) && (( line_count == 2 )) \
+            && [[ "$output" == "$title: "* ]] \
+            && [[ "$output" == *"Report: "* ]]; then
+            record_pass "$name --quiet prints counts and the report path only"
+        else
+            record_fail "$name --quiet printed $line_count line(s): $output"
+        fi
+
+        output=$(env "${run_env[@]}" bash "$script" --full 2>&1)
+        status=$?
+        if (( status == 0 )) \
+            && [[ "$output" == *"$marker"* ]] \
+            && [[ "$output" == *"Report saved to:"* ]]; then
+            record_pass "$name --full streams the complete saved report"
+        else
+            record_fail "$name --full did not stream the full report"
+        fi
+
+        local probe_status=0
+        env "${run_env[@]}" bash "$script" --bogus >/dev/null 2>&1 || probe_status=$?
+        local help_status=0
+        env "${run_env[@]}" bash "$script" --help >/dev/null 2>&1 || help_status=$?
+        if (( probe_status == 2 )) && (( help_status == 0 )); then
+            record_pass "$name rejects unknown flags (2) and help exits 0"
+        else
+            record_fail "$name CLI argument contract is broken"
+        fi
+
+        before=$(find "$reports_dir" -maxdepth 1 -name "${name}_*.txt" | wc -l)
+        local guard_findings
+        guard_findings=$(mktemp "/tmp/sysmaint_${name}_guard.XXXXXX")
+        output=$(SYSMAINT_OVERVIEW_MODE=1 SYSMAINT_SHARED_FINDINGS_FILE="$guard_findings" \
+            env "${run_env[@]}" bash "$script" 2>&1)
+        status=$?
+        after=$(find "$reports_dir" -maxdepth 1 -name "${name}_*.txt" | wc -l)
+
+        if (( status == 0 )) && (( after == before )) \
+            && [[ "$output" == *"$marker"* ]]; then
+            record_pass "$name overview mode writes no standalone report"
+        else
+            record_fail "$name overview-mode guard changed the report contract"
+        fi
+        rm -f -- "$guard_findings"
+    done
+
+    rm -rf -- "$sandbox_home"
+}
+
+# ------------------------------------------------------------
+# 19. Scheduled report timers
+# ------------------------------------------------------------
+
+test_report_timers() {
+    section "19. Scheduled Report Timers"
+
+    local engine="$SYSMAINT_ROOT/lib/timer_engine.py"
+    local timers_script="$SYSMAINT_ROOT/modules/timers/report_timers.sh"
+    local pair keyword expected actual
+    local output status sandbox
+    local service_unit timer_unit first_systemctl
+
+    for pair in \
+        "hourly|*-*-* *:00:00" \
+        "daily|*-*-* 06:00:00" \
+        "weekly|Mon *-*-* 06:00:00" \
+        "monthly|*-*-01 06:00:00"; do
+        keyword="${pair%%|*}"
+        expected="${pair#*|}"
+        actual=$(python3 "$engine" to-oncalendar "$keyword" 2>/dev/null || true)
+        if [[ "$actual" != "$expected" ]]; then
+            record_fail "interval '$keyword' mapped to '$actual', expected '$expected'"
+            return
+        fi
+    done
+    record_pass "timer intervals map hourly/daily/weekly/monthly"
+
+    actual=$(python3 "$engine" to-oncalendar "Mon..Fri *-*-* 07:00:00" 2>/dev/null || true)
+    if [[ "$actual" == "Mon..Fri *-*-* 07:00:00" ]]; then
+        record_pass "custom OnCalendar expressions are preserved"
+    else
+        record_fail "custom OnCalendar expression changed to '$actual'"
+    fi
+
+    local bad_status=0
+    python3 "$engine" to-oncalendar "not-a-schedule" >/dev/null 2>&1 || bad_status=$?
+    local empty_status=0
+    python3 "$engine" to-oncalendar "" >/dev/null 2>&1 || empty_status=$?
+    if (( bad_status == 2 )) && (( empty_status == 2 )); then
+        record_pass "invalid report intervals are rejected with exit 2"
+    else
+        record_fail "invalid report interval validation is broken"
+    fi
+
+    for pair in "overview|weekly" "health|daily" "duplicates|monthly"; do
+        keyword="${pair%%|*}"
+        expected="${pair#*|}"
+        actual=$(python3 "$engine" default-interval "$keyword" 2>/dev/null || true)
+        if [[ "$actual" != "$expected" ]]; then
+            record_fail "default interval for '$keyword' is '$actual', expected '$expected'"
+            return
+        fi
+    done
+    record_pass "built-in default intervals match the documented schedule"
+
+    service_unit=$(python3 "$engine" render-service overview \
+        "$SYSMAINT_ROOT" "$HOME" 2>/dev/null || true)
+    if [[ "$service_unit" == *"Type=oneshot"* ]] \
+        && [[ "$service_unit" == *"overview --quiet"* ]] \
+        && [[ "$service_unit" != *"/home/jw"* ]]; then
+        record_pass "service units run the audit with --quiet and a portable path"
+    else
+        record_fail "service unit rendering is missing --quiet or hardcodes a home path"
+    fi
+
+    service_unit=$(python3 "$engine" render-service overview \
+        "/opt/SystemMaintenance" "$HOME" 2>/dev/null || true)
+    if [[ "$service_unit" == *'"/opt/SystemMaintenance/sysmaint"'* ]]; then
+        record_pass "service units point at a relocated SYSMAINT_ROOT"
+    else
+        record_fail "relocated service unit path is missing"
+    fi
+
+    timer_unit=$(python3 "$engine" render-timer overview weekly 2>/dev/null || true)
+    if [[ "$timer_unit" == *"OnCalendar=Mon *-*-* 06:00:00"* ]] \
+        && [[ "$timer_unit" == *"Persistent=true"* ]] \
+        && [[ "$timer_unit" == *"Unit=sysmaint-report-overview.service"* ]] \
+        && [[ "$timer_unit" == *"WantedBy=timers.target"* ]]; then
+        record_pass "timer units carry the calendar, unit, and persistence contract"
+    else
+        record_fail "timer unit rendering is incomplete"
+    fi
+
+    local report missing=()
+    for report in overview health boot network storage security \
+        packages maintenance hardware duplicates; do
+        grep -q "^TIMER_INTERVAL_${report^^}=" \
+            "$SYSMAINT_ROOT/config/settings.conf" || missing+=("$report")
+    done
+    if (( ${#missing[@]} == 0 )); then
+        record_pass "settings.conf documents all ten timer interval keys"
+    else
+        record_fail "settings.conf is missing timer keys: ${missing[*]}"
+    fi
+
+    sandbox=$(mktemp -d "/tmp/sysmaint_timers.XXXXXX")
+    service_unit="$sandbox/sysmaint-report-overview.service"
+    timer_unit="$sandbox/sysmaint-report-overview.timer"
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" enable overview 2>&1)
+    status=$?
+    first_systemctl=$(printf '%s\n' "$output" | grep '^systemctl --user ' | head -n 1)
+
+    if (( status == 0 )) && [[ -f "$service_unit" ]] && [[ -f "$timer_unit" ]] \
+        && grep -q 'overview --quiet' "$service_unit" \
+        && grep -q 'OnCalendar=Mon \*-\*-\* 06:00:00' "$timer_unit" \
+        && [[ "$first_systemctl" == "systemctl --user daemon-reload" ]]; then
+        record_pass "timer enable renders both units and reloads before enabling"
+    else
+        record_fail "timer enable did not render or order its units correctly"
+    fi
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" interval overview hourly 2>&1)
+    status=$?
+    if (( status == 0 )) && grep -q 'OnCalendar=\*-\*-\* \*:00:00' "$timer_unit"; then
+        record_pass "timer interval rewrites the calendar expression"
+    else
+        record_fail "timer interval did not update the calendar"
+    fi
+
+    local invalid_status=0
+    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" interval overview not-a-schedule >/dev/null 2>&1 \
+        || invalid_status=$?
+    if (( invalid_status == 2 )); then
+        record_pass "timer interval rejects invalid values with exit 2"
+    else
+        record_fail "timer interval accepted an invalid value (exit $invalid_status)"
+    fi
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" interval overview default 2>&1)
+    status=$?
+    if (( status == 0 )) \
+        && grep -q 'OnCalendar=Mon \*-\*-\* 06:00:00' "$timer_unit"; then
+        record_pass "timer interval default restores the configured schedule"
+    else
+        record_fail "timer interval default did not restore the schedule"
+    fi
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" interval overview "Mon..Fri *-*-* 07:00:00" 2>&1)
+    status=$?
+    if (( status == 0 )) \
+        && grep -q 'OnCalendar=Mon..Fri \*-\*-\* 07:00:00' "$timer_unit"; then
+        record_pass "timer interval stores a custom calendar expression"
+    else
+        record_fail "timer interval did not store the custom calendar"
+    fi
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" enable overview 2>&1)
+    status=$?
+    if (( status == 0 )) \
+        && [[ "$output" == *"Timer already enabled"* ]] \
+        && grep -q 'OnCalendar=Mon..Fri \*-\*-\* 07:00:00' "$timer_unit"; then
+        record_pass "timer enable keeps a custom calendar while already enabled"
+    else
+        record_fail "timer enable rewrote a custom calendar while already enabled"
+    fi
+
+    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" disable overview >/dev/null 2>&1
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" interval overview monthly 2>&1)
+    status=$?
+    if (( status == 0 )) && grep -q 'OnCalendar=\*-\*-01 06:00:00' "$timer_unit"; then
+        record_pass "timer interval stores a custom calendar while disabled"
+    else
+        record_fail "timer interval did not store the custom calendar while disabled"
+    fi
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" enable overview 2>&1)
+    status=$?
+    if (( status == 0 )) \
+        && grep -q 'OnCalendar=\*-\*-01 06:00:00' "$timer_unit" \
+        && [[ "$output" == *"Enabled scheduled overview report (OnCalendar: *-*-01 06:00:00)"* ]]; then
+        record_pass "timer enable preserves a custom calendar over the settings default"
+    else
+        record_fail "timer enable overwrote a custom calendar with the settings default"
+    fi
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" status 2>&1)
+    status=$?
+    if (( status == 0 )) \
+        && [[ "$output" == *"SYSMAINT SCHEDULED REPORT TIMERS"* ]] \
+        && [[ "$output" == *"overview"* ]] \
+        && [[ "$output" == *"duplicates"* ]]; then
+        record_pass "timer status lists every report type"
+    else
+        record_fail "timer status did not list the report types"
+    fi
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" disable overview 2>&1)
+    status=$?
+    if (( status == 0 )) && [[ -f "$timer_unit" ]] \
+        && [[ "$output" == *"disable --now sysmaint-report-overview.timer"* ]]; then
+        record_pass "timer disable stops the timer and keeps its units"
+    else
+        record_fail "timer disable did not keep its units"
+    fi
+
+    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" reset overview 2>&1)
+    status=$?
+    if (( status == 0 )) && [[ ! -f "$service_unit" ]] && [[ ! -f "$timer_unit" ]]; then
+        record_pass "timer reset removes both unit files"
+    else
+        record_fail "timer reset left unit files behind"
+    fi
+
+    local second_reset_status=0
+    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" reset overview >/dev/null 2>&1 || second_reset_status=$?
+    local unknown_status=0
+    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" enable no-such-report >/dev/null 2>&1 || unknown_status=$?
+    local bogus_status=0
+    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" --bogus >/dev/null 2>&1 || bogus_status=$?
+    local help_status=0
+    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+        bash "$timers_script" help >/dev/null 2>&1 || help_status=$?
+    if (( second_reset_status == 0 )) && (( unknown_status == 2 )) \
+        && (( bogus_status == 2 )) && (( help_status == 0 )); then
+        record_pass "timer CLI is idempotent and rejects invalid input with exit 2"
+    else
+        record_fail "timer CLI argument contract is broken"
+    fi
+
+    rm -rf -- "$sandbox"
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
 
@@ -1476,6 +1819,8 @@ test_txt_mirror_sync
 test_cli_argument_contract
 test_report_terminal_digest
 test_phase9_hardware_thermal
+test_report_capture_parity
+test_report_timers
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

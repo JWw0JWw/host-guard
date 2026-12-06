@@ -620,6 +620,89 @@ else
     fail "sysmaint maintenance flag routing is missing"
 fi
 
+# Report capture parity for the five terminal-only audits.
+for entry in \
+    "health|$ROOT/modules/health/health_check.sh" \
+    "boot|$ROOT/modules/boot/boot_audit.sh" \
+    "network|$ROOT/modules/network/network_audit.sh" \
+    "storage|$ROOT/modules/storage/storage_audit.sh" \
+    "packages|$ROOT/modules/packages/package_audit.sh"; do
+    module="${entry%%|*}"
+    module_script="${entry#*|}"
+
+    if grep -q "sysmaint_report_module \"$module\"" "$module_script" \
+        && grep -q -- '--full' "$module_script" \
+        && grep -q -- '--quiet' "$module_script" \
+        && grep -q 'SYSMAINT_OVERVIEW_MODE' "$module_script"; then
+        pass "Report capture wired: $module"
+    else
+        fail "Report capture missing: $module"
+    fi
+done
+
+# Scheduled report timers.
+check_file "$ROOT/lib/timer_engine.py"
+check_file "$ROOT/modules/timers/report_timers.sh"
+check_syntax "$ROOT/modules/timers/report_timers.sh"
+check_py_syntax "$ROOT/lib/timer_engine.py"
+
+if grep -q "Version: 0.7.0" "$ROOT/lib/timer_engine.py" \
+    && grep -q "Version: 0.7.0" "$ROOT/modules/timers/report_timers.sh" \
+    && grep -q '^set -o pipefail$' "$ROOT/modules/timers/report_timers.sh"; then
+    pass "Timer files carry v0.7.0 headers and pipefail"
+else
+    fail "Timer files are missing version headers or pipefail"
+fi
+
+if grep -q 'modules/timers/report_timers.sh' "$ROOT/sysmaint"; then
+    pass "sysmaint registers the timer command"
+else
+    fail "sysmaint does not route the timer command"
+fi
+
+if grep -q 'sysmaint timer status' "$ROOT/sysmaint" \
+    && grep -q 'Manage scheduled systemd user report timers' "$ROOT/sysmaint"; then
+    pass "sysmaint help documents the timer command"
+else
+    fail "sysmaint help does not document the timer command"
+fi
+
+if grep -q 'systemctl --user' "$ROOT/modules/timers/report_timers.sh" \
+    && ! grep -q 'sudo' "$ROOT/modules/timers/report_timers.sh" \
+    && ! grep -q '/home/jw' "$ROOT/modules/timers/report_timers.sh" "$ROOT/lib/timer_engine.py"; then
+    pass "Timers use only unprivileged systemctl --user and portable paths"
+else
+    fail "Timer management is not unprivileged or is host-specific"
+fi
+
+missing_timer_keys=""
+for report in overview health boot network storage security packages maintenance hardware duplicates; do
+    key="TIMER_INTERVAL_${report^^}"
+    grep -q "^${key}=" "$ROOT/config/settings.conf" || missing_timer_keys+="$key "
+done
+if [[ -z "$missing_timer_keys" ]]; then
+    pass "settings.conf defines all ten timer intervals"
+else
+    fail "settings.conf is missing: $missing_timer_keys"
+fi
+
+timer_help_status=0
+bash "$ROOT/modules/timers/report_timers.sh" help >/dev/null 2>&1 || timer_help_status=$?
+timer_usage_status=0
+bash "$ROOT/modules/timers/report_timers.sh" --bogus >/dev/null 2>&1 || timer_usage_status=$?
+timer_sandbox=$(mktemp -d)
+timer_report_status=0
+SYSMAINT_TIMER_UNIT_DIR="$timer_sandbox" bash "$ROOT/modules/timers/report_timers.sh" \
+    enable no-such-report >/dev/null 2>&1 || timer_report_status=$?
+rm -rf -- "$timer_sandbox"
+
+if (( timer_help_status == 0 )) && (( timer_usage_status == 2 )) \
+    && (( timer_report_status == 2 )); then
+    pass "timer help exits 0 and invalid input exits 2"
+else
+    fail "timer CLI exit-code contract is broken"
+fi
+
 # Final results.
 printf '\n%s\n' "============================================================"
 printf 'PASSED: %d\n' "$PASS"

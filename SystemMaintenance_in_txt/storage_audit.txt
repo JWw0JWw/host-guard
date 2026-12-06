@@ -25,8 +25,6 @@ OLD_DOWNLOAD_DAYS="${OLD_DOWNLOAD_DAYS:-180}"
 # Additional colon-separated glob patterns excluded from the large-file scan.
 LARGE_FILE_EXCLUDE_PATHS="${LARGE_FILE_EXCLUDE_PATHS:-}"
 
-init_findings "storage"
-
 # ------------------------------------------------------------
 # Mounted filesystems overview
 # ------------------------------------------------------------
@@ -264,13 +262,36 @@ check_mount_integrity() {
 # Main execution
 # ------------------------------------------------------------
 
-if [[ -z "${SYSMAINT_STORAGE_AUDIT_NO_AUTORUN:-}" ]]; then
-    if (( $# > 0 )); then
-        error "Unexpected storage arguments: $*"
-        info "Usage: sysmaint storage"
-        exit 2
-    fi
+# Tests source this module to exercise helpers without a full audit run.
+if [[ -n "${SYSMAINT_STORAGE_AUDIT_NO_AUTORUN:-}" ]]; then
+    return 0 2>/dev/null || exit 0
+fi
 
+while (( $# > 0 )); do
+    case "$1" in
+        --full)
+            SYSMAINT_TERMINAL_DETAIL="full"
+            ;;
+        --quiet)
+            SYSMAINT_TERMINAL_DETAIL="quiet"
+            ;;
+        help|-h|--help)
+            info "Usage: sysmaint storage [--full|--quiet]"
+            exit 0
+            ;;
+        *)
+            error "Unexpected storage arguments: $*"
+            info "Usage: sysmaint storage [--full|--quiet]"
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+# Start findings only after flags validate so invalid usage leaks nothing.
+init_findings "storage"
+
+run_storage_audit() {
     banner
     check_filesystems
     check_mount_integrity
@@ -278,6 +299,13 @@ if [[ -z "${SYSMAINT_STORAGE_AUDIT_NO_AUTORUN:-}" ]]; then
     check_large_files
     check_old_downloads
     check_duplicate_summary
+}
 
+if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+    # overview.sh composes the master report; keep this capture unchanged.
+    run_storage_audit
     finalize_findings
+else
+    sysmaint_report_module "storage" "SYSMAINT STORAGE AUDIT" \
+        run_storage_audit "sysmaint storage --full"
 fi

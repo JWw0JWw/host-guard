@@ -37,8 +37,6 @@ KERNEL_MEMORY_RE='oom-kill|out of memory|oom_reaper|killed process'
 KERNEL_STORAGE_RE='i/o error|ext4-fs error|xfs.*(error|corrupt)|blk_update_request|buffer i/o error|medium error|nvme.*(error|timeout)|ata[0-9]+.*(error|failed)'
 KERNEL_HARDWARE_RE='hardware error|mce:|machine check|acpi.*error|failed to load firmware|thermal.*(critical|throttl)|gpu hang|drm.*error|i915.*(error|failed|timeout)|amdgpu.*(error|failed|timeout)|nvrm.*(error|failed)'
 
-init_findings "boot"
-
 # ------------------------------------------------------------
 # Helpers
 # ------------------------------------------------------------
@@ -455,18 +453,48 @@ check_crash_dumps() {
 # Main execution
 # ------------------------------------------------------------
 
-if [[ -z "${SYSMAINT_BOOT_AUDIT_NO_AUTORUN:-}" ]]; then
-    if (( $# > 0 )); then
-        error "Unexpected boot arguments: $*"
-        info "Usage: sysmaint boot"
-        exit 2
-    fi
+# Tests source this module to exercise helpers without a full audit run.
+if [[ -n "${SYSMAINT_BOOT_AUDIT_NO_AUTORUN:-}" ]]; then
+    return 0 2>/dev/null || exit 0
+fi
 
+while (( $# > 0 )); do
+    case "$1" in
+        --full)
+            SYSMAINT_TERMINAL_DETAIL="full"
+            ;;
+        --quiet)
+            SYSMAINT_TERMINAL_DETAIL="quiet"
+            ;;
+        help|-h|--help)
+            info "Usage: sysmaint boot [--full|--quiet]"
+            exit 0
+            ;;
+        *)
+            error "Unexpected boot arguments: $*"
+            info "Usage: sysmaint boot [--full|--quiet]"
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+# Start findings only after flags validate so invalid usage leaks nothing.
+init_findings "boot"
+
+run_boot_audit() {
     banner
     check_boot_timing
     check_kernel_health
     check_boot_journal
     check_crash_dumps
+}
 
+if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+    # overview.sh composes the master report; keep this capture unchanged.
+    run_boot_audit
     finalize_findings
+else
+    sysmaint_report_module "boot" "SYSMAINT BOOT & KERNEL AUDIT" \
+        run_boot_audit "sysmaint boot --full"
 fi

@@ -20,13 +20,33 @@ if [[ -f "$SYSMAINT_CONFIG" ]]; then
     source "$SYSMAINT_CONFIG"
 fi
 
-# Reject unexpected arguments before any findings file or report is created.
-if (( $# > 0 )); then
-    error "Unexpected package arguments: $*"
-    info "Usage: sysmaint packages"
-    exit 2
+# Tests source this module to exercise helpers without a full audit run.
+if [[ -n "${SYSMAINT_PACKAGES_NO_AUTORUN:-}" ]]; then
+    return 0 2>/dev/null || exit 0
 fi
 
+while (( $# > 0 )); do
+    case "$1" in
+        --full)
+            SYSMAINT_TERMINAL_DETAIL="full"
+            ;;
+        --quiet)
+            SYSMAINT_TERMINAL_DETAIL="quiet"
+            ;;
+        help|-h|--help)
+            info "Usage: sysmaint packages [--full|--quiet]"
+            exit 0
+            ;;
+        *)
+            error "Unexpected package arguments: $*"
+            info "Usage: sysmaint packages [--full|--quiet]"
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+# Start findings only after flags validate so invalid usage leaks nothing.
 init_findings "packages"
 
 # ------------------------------------------------------------
@@ -126,9 +146,18 @@ check_package_inventory() {
 # Main execution
 # ------------------------------------------------------------
 
-banner
-check_package_database
-check_held_packages
-check_package_inventory
+run_package_audit() {
+    banner
+    check_package_database
+    check_held_packages
+    check_package_inventory
+}
 
-finalize_findings
+if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+    # overview.sh composes the master report; keep this capture unchanged.
+    run_package_audit
+    finalize_findings
+else
+    sysmaint_report_module "packages" "SYSMAINT PACKAGES AUDIT" \
+        run_package_audit "sysmaint packages --full"
+fi

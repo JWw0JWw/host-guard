@@ -20,13 +20,33 @@ if [[ -f "$SYSMAINT_CONFIG" ]]; then
     source "$SYSMAINT_CONFIG"
 fi
 
-# Reject unexpected arguments before any findings file or report is created.
-if (( $# > 0 )); then
-    error "Unexpected network arguments: $*"
-    info "Usage: sysmaint network"
-    exit 2
+# Tests source this module to exercise helpers without a full audit run.
+if [[ -n "${SYSMAINT_NETWORK_NO_AUTORUN:-}" ]]; then
+    return 0 2>/dev/null || exit 0
 fi
 
+while (( $# > 0 )); do
+    case "$1" in
+        --full)
+            SYSMAINT_TERMINAL_DETAIL="full"
+            ;;
+        --quiet)
+            SYSMAINT_TERMINAL_DETAIL="quiet"
+            ;;
+        help|-h|--help)
+            info "Usage: sysmaint network [--full|--quiet]"
+            exit 0
+            ;;
+        *)
+            error "Unexpected network arguments: $*"
+            info "Usage: sysmaint network [--full|--quiet]"
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+# Start findings only after flags validate so invalid usage leaks nothing.
 init_findings "network"
 
 # ------------------------------------------------------------
@@ -237,10 +257,19 @@ check_listening_exposure() {
 # Main execution
 # ------------------------------------------------------------
 
-banner
-check_gateway_and_interfaces
-check_dns_resolution
-check_interface_errors
-check_listening_exposure
+run_network_audit() {
+    banner
+    check_gateway_and_interfaces
+    check_dns_resolution
+    check_interface_errors
+    check_listening_exposure
+}
 
-finalize_findings
+if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+    # overview.sh composes the master report; keep this capture unchanged.
+    run_network_audit
+    finalize_findings
+else
+    sysmaint_report_module "network" "SYSMAINT NETWORK AUDIT" \
+        run_network_audit "sysmaint network --full"
+fi

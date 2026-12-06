@@ -53,16 +53,17 @@ Available commands:
     version       Display toolkit version
     test          Alias for selftest (foundation, integrity, catalog)
     selftest      Run full toolkit self-test and integrity verification
-    health        Run system health check
-    boot          Read-only boot, kernel, and crash analysis
-    network       Read-only network gateway, DNS, and interface error audit
-    storage       Run storage audit
+    health        Run system health check (--full|--quiet)
+    boot          Read-only boot, kernel, and crash analysis (--full|--quiet)
+    network       Read-only network gateway, DNS, and interface error audit (--full|--quiet)
+    storage       Run storage audit (--full|--quiet)
     hardware      Read-only thermal, throttling, and drive-health audit (--full|--quiet)
     duplicates    Find duplicate files (read-only; --clean to review, --full|--quiet)
     backup        Create, list, verify, and test-restore backups
     security      Read-only security baseline audit (--full|--quiet)
-    packages      Read-only package inventory and database audit
+    packages      Read-only package inventory and database audit (--full|--quiet)
     diagnostics   Read-only system hardware and environment inventory
+    timer         Manage scheduled systemd user report timers
     maintenance   Run maintenance audit (--full|--quiet) or action (clean-cache, autoremove, etc.)
     log           Display maintenance log
     overview      Run all read-only audits and generate a master report (--full|--quiet)
@@ -89,6 +90,8 @@ Examples:
     sysmaint security
     sysmaint packages
     sysmaint diagnostics
+    sysmaint timer status
+    sysmaint timer enable overview
     sysmaint maintenance
     sysmaint maintenance clean-cache
     sysmaint log
@@ -108,6 +111,8 @@ Report output:
         sysmaint duplicates --quiet
         sysmaint security --full
         sysmaint maintenance audit --quiet
+        sysmaint health --quiet
+        sysmaint boot --full
 
 Project location:
     ~/SystemMaintenance
@@ -241,6 +246,10 @@ case "${1:-help}" in
 
     diagnostics)
         bash "$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh" "${@:2}"
+        ;;
+
+    timer)
+        bash "$SYSMAINT_ROOT/modules/timers/report_timers.sh" "${@:2}"
         ;;
 
     maintenance)

@@ -22,7 +22,7 @@
 ## 1. Project Identity, Core Philosophy & Release Goals
 `SystemMaintenance` (`sysmaint`, currently **v0.7.0**) is a lightweight, transparent Linux system-health monitoring, diagnostic, and controlled-remediation toolkit targeting Ubuntu/Debian-based systems.
 
-The toolkit has completed its core feature roadmap (Phases 1–9), including all 11 report modules (`health`, `boot`, `network`, `storage`, `hardware`, `security`, `packages`, `diagnostics`, `maintenance`, `investigate`, `overview`) with compact terminal digests, and is now in its **v0.7.0 pre-release polishing stage** ahead of **public release on GitHub**. Every change made to this repository must uphold four core principles:
+The toolkit has completed its core feature roadmap (Phases 1–9), including all 11 report modules (`health`, `boot`, `network`, `storage`, `hardware`, `security`, `packages`, `diagnostics`, `maintenance`, `investigate`, `overview`) with compact terminal digests and toggleable `systemd` user report schedules (`sysmaint timer ...`), and is now in its **v0.7.0 pre-release polishing stage** ahead of **public release on GitHub**. Every change made to this repository must uphold four core principles:
 
 1. **Read-Only Audits by Default:** Audit modules (`health`, `boot`, `network`, `storage`, `hardware`, `security`, `packages`, `maintenance` audit, `diagnostics`, `investigate`, `trends`, `changes`, `overview`) must **never** modify system state, alter permissions, or require interactive `sudo` prompts during routine inspection.
 2. **Diagnostic-First Reporting:** A warning is a detection, not an automatic diagnosis. Every non-`PASS` finding must map to a stable `SYSMAINT_*` Finding ID in `config/diagnostic_catalog.json` so `sysmaint` can dynamically generate exact, context-aware investigation commands and compact terminal digests.
@@ -50,7 +50,8 @@ SystemMaintenance/
 │   ├── common.sh                     # Shared logging, output helpers, report capture & Bash findings API
 │   ├── findings_engine.py            # Severity ranking, compact digests, placeholder substitution & catalog validator
 │   ├── baseline_engine.py            # Point-in-time metric snapshots & trend delta engine
-│   └── drift_engine.py               # Software (DEB/Snap), persistence (systemd/cron) & security drift engine
+│   ├── drift_engine.py               # Software (DEB/Snap), persistence (systemd/cron) & security drift engine
+│   └── timer_engine.py               # Report-timer interval validation & systemd user-unit rendering
 ├── modules/
 │   ├── health/health_check.sh        # Disk, inodes, RAM/swap, CPU load, zombies, system/user units, reboot status
 │   ├── boot/boot_audit.sh            # Boot timing, categorized kernel faults, boot-journal categories & /var/crash
@@ -70,7 +71,8 @@ SystemMaintenance/
 │   │   └── auto_backup.sh            # Unattended external backup runner (systemd user timer/path)
 │   ├── investigate/investigate.sh    # Multi-stage read-only deep dive by topic or SYSMAINT_* Finding ID
 │   ├── overview/overview.sh          # Master orchestrator combining all audits + compact digest + report diff
-│   └── selftest/selftest.sh          # Toolkit self-audit (files, syntax, catalog cross-ref, contracts & probes)
+│   ├── selftest/selftest.sh          # Toolkit self-audit (files, syntax, catalog cross-ref, contracts & probes)
+│   └── timers/report_timers.sh       # Unprivileged systemd user report timers (status/enable/disable/interval/reset)
 ├── scripts/
 │   └── sync_txt_mirror.sh            # Checkpoint sync: plain-text mirror + tracked-file repository tree
 ├── docs/
@@ -97,7 +99,7 @@ All audit modules must integrate with `lib/common.sh` and `lib/findings_engine.p
      ```bash
      record_finding "<SEVERITY>" "<SYSMAINT_FINDING_ID>" "<message>" "<evidence>" "<KEY=VALUE;KEY2=VALUE2>"
      ```
-   - Finalize cleanly: standalone report-writing modules (`overview`, `security`, `maintenance`, `hardware`) use `sysmaint_report_module` (saving the complete report in `reports/` while printing a compact digest by default, or honoring `--full` / `--quiet`) and respect `SYSMAINT_OVERVIEW_MODE=1` when invoked inside `overview.sh`.
+   - Finalize cleanly: standalone report-writing modules (`health`, `boot`, `network`, `storage`, `hardware`, `security`, `packages`, `maintenance`, `overview`) use `sysmaint_report_module` (saving the complete report in `reports/` while printing a compact digest by default, or honoring `--full` / `--quiet`) and respect `SYSMAINT_OVERVIEW_MODE=1` when invoked inside `overview.sh`.
 2. **Severity Levels & Exit Codes:**
    - Severities: `PASS` (0), `INFO` (1), `NOTICE` (2), `WARN` (3), `CRITICAL` (4). `ACTIONABLE` is computed automatically for `NOTICE`/`WARN`/`CRITICAL` findings with a Level 1–3 remediation entry.
    - Standard CLI exit codes: `0` (success or user-cancelled prompt), `1` (runtime/operational failure or unknown Finding ID), `2` (invalid CLI usage, wrong argument count, or contract violation).
@@ -116,12 +118,13 @@ All audit modules must integrate with `lib/common.sh` and `lib/findings_engine.p
 ---
 
 ## 6. v0.7.0 Polishing Priorities & Architectural Standards
-The v0.7.0 milestone is the two report-automation features below: toggleable `systemd` user report timers and dual report retention. They are documented here ahead of implementation so every module keeps the same data contract; when implementing new polish features ahead of the public GitHub release, follow these architectural rules:
+The v0.7.0 milestone covers two report-automation features: toggleable `systemd` user report timers (**implemented**) and dual report retention (**still upcoming**). Every module must keep the same data contract:
 
-1. **Automated Report Schedules (`systemd` User Timers):**
-   - Manage background schedules using unprivileged `systemd` user units (`~/.config/systemd/user/sysmaint-*.service` and `.timer`)—never require root cron or system-wide unit edits.
-   - Support toggling each timer on/off per report-generating command (`overview`, `health`, `boot`, `network`, `storage`, `security`, `packages`, `maintenance`, `hardware`, `duplicates`), providing sensible default intervals per report type while allowing user-defined custom intervals in `config/settings.conf` and via CLI subcommands.
-   - Scheduled runs must execute non-interactively (e.g., `--quiet`) and write timestamped reports into `reports/` using the exact same format and naming convention as manual runs.
+1. **Automated Report Schedules (`systemd` User Timers) — IMPLEMENTED:**
+   - `sysmaint timer status|enable <report>|disable <report>|interval <report> <interval|default>|reset <report>|help` manages unprivileged user units in `~/.config/systemd/user/sysmaint-report-<report>.{service,timer}` through `modules/timers/report_timers.sh` and `lib/timer_engine.py`; it never uses root or system-wide unit edits.
+   - Supported reports are `overview`, `health`, `boot`, `network`, `storage`, `security`, `packages`, `maintenance`, `hardware` and `duplicates`. Defaults live in `config/settings.conf` as `TIMER_INTERVAL_*` (`hourly`, `daily`, `weekly`, `monthly`, or a raw systemd `OnCalendar=` expression); `timer interval` persists a per-report override in the timer unit and `default` restores the configured default.
+   - Generated services run one `sysmaint <command> --quiet` (`maintenance audit --quiet` for maintenance), so scheduled runs save complete timestamped reports under `reports/` in exactly the same format and naming convention as manual runs. Timer units set `Persistent=true`, and the service path uses `%h` (or the resolved `$SYSMAINT_ROOT` when the tree is relocated), never a personal home directory.
+   - `enable` renders both units, reloads the user manager, then enables the timer; an existing timer unit's `OnCalendar=` is preserved, so a custom interval survives disabling and re-enabling (`timer interval <report> default` and `timer reset` are the explicit ways back to the configured default). `disable` stops and disables it while keeping the files; `reset` disables and removes them. All systemd interaction is `systemctl --user`, and the sandbox hooks (`SYSMAINT_TIMER_UNIT_DIR`, `SYSMAINT_TIMER_DRY_RUN`) keep tests out of the live unit directory.
 2. **Dual Report Retention (Age-Based + Max Count per Report Type):**
    - Preserve existing time-based retention (`REPORT_RETENTION_DAYS`) while adding per-report-type maximum file caps (`MAX_REPORTS_*`, e.g., `MAX_REPORTS_OVERVIEW`, `MAX_REPORTS_SECURITY`, `MAX_REPORTS_HARDWARE`, `MAX_REPORTS_DUPLICATES`, `MAX_REPORTS_MAINTENANCE`, `MAX_REPORTS_DIAGNOSTICS`) in `config/settings.conf`, with sensible defaults plus user-defined custom overrides.
    - When a report type exceeds its configured maximum count, prune only the **oldest** file(s) matching that specific report prefix (`<type>_*.txt` and paired `<type>_*.csv`), never touching other report types.

@@ -28,13 +28,33 @@ MEM_WARN_PERCENT="${MEM_WARN_PERCENT:-85}"
 MEM_CRIT_PERCENT="${MEM_CRIT_PERCENT:-95}"
 SWAP_WARN_PERCENT="${SWAP_WARN_PERCENT:-50}"
 
-# Reject unexpected arguments before any findings file or report is created.
-if (( $# > 0 )); then
-    error "Unexpected health arguments: $*"
-    info "Usage: sysmaint health"
-    exit 2
+# Tests source this module to exercise helpers without a full audit run.
+if [[ -n "${SYSMAINT_HEALTH_NO_AUTORUN:-}" ]]; then
+    return 0 2>/dev/null || exit 0
 fi
 
+while (( $# > 0 )); do
+    case "$1" in
+        --full)
+            SYSMAINT_TERMINAL_DETAIL="full"
+            ;;
+        --quiet)
+            SYSMAINT_TERMINAL_DETAIL="quiet"
+            ;;
+        help|-h|--help)
+            info "Usage: sysmaint health [--full|--quiet]"
+            exit 0
+            ;;
+        *)
+            error "Unexpected health arguments: $*"
+            info "Usage: sysmaint health [--full|--quiet]"
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+# Start findings only after flags validate so invalid usage leaks nothing.
 init_findings "health"
 
 # ------------------------------------------------------------
@@ -293,13 +313,22 @@ check_resource_pressure() {
 # Main execution
 # ------------------------------------------------------------
 
-banner
-check_system_info
-check_disk_space
-check_inodes
-check_memory
-check_resource_pressure
-check_services
-check_reboot_status
+run_health_audit() {
+    banner
+    check_system_info
+    check_disk_space
+    check_inodes
+    check_memory
+    check_resource_pressure
+    check_services
+    check_reboot_status
+}
 
-finalize_findings
+if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+    # overview.sh composes the master report; keep this capture unchanged.
+    run_health_audit
+    finalize_findings
+else
+    sysmaint_report_module "health" "SYSMAINT SYSTEM HEALTH AUDIT" \
+        run_health_audit "sysmaint health --full"
+fi
