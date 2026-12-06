@@ -12,6 +12,10 @@
 # Volatile runtime artifacts (snapshots/, reports/, logs/,
 # backups/) are never mirrored, so ordinary audit runs cannot
 # cause mirror drift.
+# GitHub source tarballs and zip downloads carry no .git directory;
+# those extracts are enumerated from the filesystem with the same
+# extension filter and ignore rules, so the mirror and tree stay
+# byte-identical to a Git checkout.
 # Usage: scripts/sync_txt_mirror.sh [--check]
 # ============================================================
 
@@ -20,6 +24,11 @@ set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+
+# The tree header is the project name, not the checkout directory name, so
+# `--check` stays stable in a renamed clone, a GitHub `-0.7.0` release tarball
+# extract, or any other directory outside $HOME/SystemMaintenance.
+REPO_NAME="SystemMaintenance"
 
 MIRROR_DIR="$SYSMAINT_ROOT/SystemMaintenance_in_txt"
 TREE_FILE="$SYSMAINT_ROOT/docs/SystemMaintenance_Tree.txt"
@@ -32,6 +41,15 @@ RUNTIME_DIRS=(backups logs reports snapshots)
 # Runtime artifacts are rewritten by ordinary audits and are not tracked;
 # this guard keeps them out of the mirror even if one is ever force-added.
 VOLATILE_PATHS='^(snapshots|reports|logs|backups)/'
+
+# Mirrored file types (the sysmaint entrypoint is matched by name).
+MIRROR_SUFFIXES=(sh bash py json conf md)
+
+# Paths that are never part of the tracked set, used only when the extract
+# has no Git metadata to ask. Runtime state and agent metadata are excluded at
+# the repository root only, matching .gitignore; config/local.conf is excluded
+# anywhere because it holds host-specific values that must never be published.
+UNTRACKED_PATHS='^(\.git|\.agents|\.freebuff|snapshots|reports|logs|backups)(/|$)|(^|/)__pycache__/|(\.pyc|\.o|\.log|\.DS_Store)$|(^|/)config/local\.conf$'
 
 declare -A MIRROR_SOURCES=()
 
@@ -58,13 +76,56 @@ esac
 
 source "$SYSMAINT_ROOT/lib/common.sh"
 
+# True only when SYSMAINT_ROOT *is* the work-tree top level. A source extract
+# nested inside an unrelated repository still answers `--is-inside-work-tree`,
+# but its empty `git ls-files` would prune every mirror.
+is_git_work_tree() {
+    local toplevel
+
+    toplevel=$(git -C "$SYSMAINT_ROOT" rev-parse --show-toplevel 2>/dev/null) || return 1
+    [[ -n "$toplevel" ]] || return 1
+    [[ "$toplevel" == "$(cd -- "$SYSMAINT_ROOT" && pwd -P)" ]]
+}
+
+# Prints every candidate repository file, NUL-separated and relative to the
+# root. Git checkouts use the tracked set; a GitHub tarball/zip extract has no
+# metadata, so its files are enumerated and filtered to the tracked set.
+list_repository_files() {
+    local relative
+
+    if is_git_work_tree; then
+        git -C "$SYSMAINT_ROOT" ls-files -z
+        return 0
+    fi
+
+    while IFS= read -r -d '' relative; do
+        relative="${relative#./}"
+        [[ "$relative" =~ $UNTRACKED_PATHS ]] && continue
+        printf '%s\0' "$relative"
+    done < <(cd -- "$SYSMAINT_ROOT" && find . -type f -print0 2>/dev/null)
+}
+
+# The mirror covers shell, Python, JSON, config and markdown files plus the
+# extensionless sysmaint entrypoint; every other file is left alone.
+is_mirror_source() {
+    local relative="$1" name suffix
+
+    if [[ "$relative" == "sysmaint" ]]; then
+        return 0
+    fi
+
+    name="${relative##*/}"
+    for suffix in "${MIRROR_SUFFIXES[@]}"; do
+        if [[ "$name" == *".$suffix" ]]; then
+            return 0
+        fi
+    done
+
+    return 1
+}
+
 collect_mirror_sources() {
     local relative name stem
-
-    if ! git -C "$SYSMAINT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-        error "Not a Git work tree: $SYSMAINT_ROOT"
-        return 1
-    fi
 
     while IFS= read -r -d '' relative; do
         if [[ "$relative" =~ $VOLATILE_PATHS ]]; then
@@ -78,6 +139,10 @@ collect_mirror_sources() {
             continue
         fi
 
+        if ! is_mirror_source "$relative"; then
+            continue
+        fi
+
         name="${relative##*/}"
         stem="${name%.*}"
 
@@ -87,8 +152,7 @@ collect_mirror_sources() {
         fi
 
         MIRROR_SOURCES["$stem"]="$relative"
-    done < <(git -C "$SYSMAINT_ROOT" ls-files -z -- \
-        '*.sh' '*.bash' '*.py' '*.json' '*.conf' '*.md' 'sysmaint')
+    done < <(list_repository_files)
 }
 
 sync_mirrors() {
@@ -152,7 +216,7 @@ tree_sources() {
     while IFS= read -r -d '' relative; do
         [[ -f "$SYSMAINT_ROOT/$relative" ]] || continue
         printf '%s\n' "$relative"
-    done < <(git -C "$SYSMAINT_ROOT" ls-files -z)
+    done < <(list_repository_files)
 
     for stem in "${!MIRROR_SOURCES[@]}"; do
         printf '%s\n' "SystemMaintenance_in_txt/$stem.txt"
@@ -177,7 +241,7 @@ generate_tree() {
         return 1
     fi
 
-    if ! python3 - "$SYSMAINT_ROOT" "$list_file" > "$generated" <<'PY'
+    if ! python3 - "$SYSMAINT_ROOT" "$list_file" "$REPO_NAME" > "$generated" <<'PY'
 import sys
 from pathlib import Path
 
@@ -230,7 +294,7 @@ def count(node):
     return directories, files
 
 
-lines = [Path(sys.argv[1]).name]
+lines = [sys.argv[3]]
 render(tree, "", lines)
 directories, files = count(tree)
 lines.append("")
@@ -274,6 +338,10 @@ section "SYSMAINT Plain-Text Mirror & Tree Sync"
 
 if ! collect_mirror_sources; then
     exit 1
+fi
+
+if ! is_git_work_tree; then
+    info "Git metadata unavailable; enumerating the extracted source tree"
 fi
 
 if (( CHECK_ONLY )); then

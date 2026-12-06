@@ -21,7 +21,11 @@ SYSMAINT_REPORTS_DIR=$(mktemp -d "/tmp/sysmaint_selftest_reports.XXXXXX")
 SYSMAINT_NOTIFY_STATE_DIR=$(mktemp -d "/tmp/sysmaint_selftest_notify.XXXXXX")
 SYSMAINT_LOG_FILE="$SYSMAINT_NOTIFY_STATE_DIR/sysmaint.log"
 export SYSMAINT_REPORTS_DIR SYSMAINT_NOTIFY_STATE_DIR
-trap 'rm -rf -- "$SYSMAINT_REPORTS_DIR" "$SYSMAINT_NOTIFY_STATE_DIR"' EXIT
+# Tests reassign these variables while exercising sandboxes, so the cleanup
+# trap must hold its own copies or it deletes the wrong (or no) directories.
+SELFTEST_SANDBOX_REPORTS="$SYSMAINT_REPORTS_DIR"
+SELFTEST_SANDBOX_NOTIFY="$SYSMAINT_NOTIFY_STATE_DIR"
+trap 'rm -rf -- "$SELFTEST_SANDBOX_REPORTS" "$SELFTEST_SANDBOX_NOTIFY"' EXIT
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -34,6 +38,18 @@ record_pass() {
 record_fail() {
     error "$1"
     ((FAIL_COUNT += 1))
+}
+
+# True only when SYSMAINT_ROOT is itself the work-tree top level. A source
+# extract nested inside an unrelated repository answers `--is-inside-work-tree`
+# but is not that repository, and its empty `git ls-files` would prune every
+# mirror.
+is_work_tree() {
+    local toplevel
+
+    toplevel=$(git -C "$SYSMAINT_ROOT" rev-parse --show-toplevel 2>/dev/null) || return 1
+    [[ -n "$toplevel" ]] || return 1
+    [[ "$toplevel" == "$(cd -- "$SYSMAINT_ROOT" && pwd -P)" ]]
 }
 
 # ------------------------------------------------------------
@@ -895,10 +911,17 @@ test_txt_mirror_sync() {
         record_pass "Mirror sync helper rejects unknown options"
     fi
 
-    if bash "$sync_script" --check >/dev/null 2>&1; then
-        record_pass "Plain-text mirror and repository tree are in sync"
+    # A GitHub source tarball or zip extract has no .git directory, so there
+    # is no tracked set to compare against; drift stays strictly enforced
+    # whenever the repository metadata is present.
+    if is_work_tree; then
+        if bash "$sync_script" --check >/dev/null 2>&1; then
+            record_pass "Plain-text mirror and repository tree are in sync"
+        else
+            record_fail "Plain-text mirror or repository tree is stale (run scripts/sync_txt_mirror.sh)"
+        fi
     else
-        record_fail "Plain-text mirror or repository tree is stale (run scripts/sync_txt_mirror.sh)"
+        record_pass "Skipped git mirror drift check (not a Git work tree)"
     fi
 }
 
@@ -1625,22 +1648,37 @@ test_report_timers() {
     done
     record_pass "built-in default intervals match the documented schedule"
 
+    # `%h` is only valid for the documented default install location; any
+    # other checkout (relocated clone, tarball extract) must render the
+    # resolved absolute root instead. Neither form may carry a personal path.
+    local personal_home="/home/j""w"
+    local expected_exec
+    # render_service compares Path objects, which normalize a trailing slash;
+    # normalize HOME the same way so the expectation matches the engine.
+    if [[ "$SYSMAINT_ROOT" == "${HOME%/}/SystemMaintenance" ]]; then
+        expected_exec='ExecStart="%h/SystemMaintenance/sysmaint"'
+    else
+        expected_exec="ExecStart=\"$SYSMAINT_ROOT/sysmaint\""
+    fi
+
     service_unit=$(python3 "$engine" render-service overview \
         "$SYSMAINT_ROOT" "$HOME" 2>/dev/null || true)
     if [[ "$service_unit" == *"Type=oneshot"* ]] \
         && [[ "$service_unit" == *"overview --quiet"* ]] \
-        && [[ "$service_unit" == *'%h/SystemMaintenance/sysmaint'* ]]; then
+        && [[ "$service_unit" == *"$expected_exec"* ]] \
+        && [[ "$service_unit" != *"$personal_home"* ]]; then
         record_pass "service units run the audit with --quiet and a portable path"
     else
-        record_fail "service unit rendering is missing --quiet or hardcodes a home path"
+        record_fail "service unit rendering is missing --quiet, uses the wrong root form, or hardcodes a home path"
     fi
 
     service_unit=$(python3 "$engine" render-service overview \
         "/opt/SystemMaintenance" "$HOME" 2>/dev/null || true)
-    if [[ "$service_unit" == *'"/opt/SystemMaintenance/sysmaint"'* ]]; then
+    if [[ "$service_unit" == *'ExecStart="/opt/SystemMaintenance/sysmaint"'* ]] \
+        && [[ "$service_unit" != *'%h/SystemMaintenance/sysmaint'* ]]; then
         record_pass "service units point at a relocated SYSMAINT_ROOT"
     else
-        record_fail "relocated service unit path is missing"
+        record_fail "relocated service unit path is missing or still uses %h"
     fi
 
     timer_unit=$(python3 "$engine" render-timer overview weekly 2>/dev/null || true)
@@ -2368,6 +2406,38 @@ PY
         record_pass "tab completion lists timer actions without side effects"
     else
         record_fail "tab completion did not list timer actions"
+    fi
+
+    # A GitHub source tarball or zip download carries no .git directory; the
+    # mirror helper must still produce an identical mirror and tree from the
+    # extracted files, and must never publish the host override file.
+    # Name the extract the way GitHub actually names its release tarballs, to
+    # prove the tree header does not depend on the checkout directory name.
+    local archive="$sandbox/SystemMaintenance-0.7.0"
+    mkdir -p "$archive"
+    # Only .git and live runtime state are stripped: the host override must be
+    # filtered by the helper itself, otherwise this assertion proves nothing.
+    if tar -C "$SYSMAINT_ROOT" --exclude=.git \
+        --exclude=reports --exclude=snapshots --exclude=logs --exclude=backups \
+        --exclude=__pycache__ \
+        -cf - . 2>/dev/null | tar -C "$archive" -xf - 2>/dev/null \
+        && [[ ! -d "$archive/.git" ]]; then
+        printf 'BACKUP_MOUNT_DIR="/run/media/host-only"\n' > "$archive/config/local.conf"
+        status=0
+        bash "$archive/scripts/sync_txt_mirror.sh" >/dev/null 2>&1 || status=$?
+        bash "$archive/scripts/sync_txt_mirror.sh" --check >/dev/null 2>&1 || status=$?
+        if (( status == 0 )) \
+            && cmp -s "$archive/docs/SystemMaintenance_Tree.txt" \
+                "$SYSMAINT_ROOT/docs/SystemMaintenance_Tree.txt" \
+            && cmp -s "$archive/SystemMaintenance_in_txt/selftest.txt" \
+                "$SYSMAINT_ROOT/SystemMaintenance_in_txt/selftest.txt" \
+            && [[ ! -e "$archive/SystemMaintenance_in_txt/local.txt" ]]; then
+            record_pass "non-Git source extract syncs an identical mirror and tree"
+        else
+            record_fail "non-Git source extract produced a divergent mirror or tree"
+        fi
+    else
+        record_fail "unable to build a non-Git source extract fixture"
     fi
 
     rm -rf -- "$sandbox"

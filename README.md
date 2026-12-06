@@ -262,7 +262,10 @@ bash scripts/sync_txt_mirror.sh --check
 
 `SystemMaintenance_in_txt/` and `docs/SystemMaintenance_Tree.txt` are generated
 plain-text mirrors of tracked sources and the repository tree; keep them in sync at
-every checkpoint.
+every checkpoint. A GitHub source tarball or zip download has no `.git` metadata:
+the helper then enumerates the extracted files, and the test suites report
+`Skipped git mirror drift check (not a Git work tree)` while keeping strict
+`--check` enforcement in a real checkout.
 
 ## License
 

@@ -16,6 +16,17 @@ ROOT="$(
 PASS=0
 FAIL=0
 
+# True only when ROOT is itself the work-tree top level. A source extract
+# nested inside an unrelated repository answers `--is-inside-work-tree` but is
+# not that repository, and its empty `git ls-files` would prune every mirror.
+is_work_tree() {
+    local toplevel
+
+    toplevel=$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null) || return 1
+    [[ -n "$toplevel" ]] || return 1
+    [[ "$toplevel" == "$(cd -- "$ROOT" && pwd -P)" ]]
+}
+
 pass() {
     printf '[PASS] %s\n' "$1"
     ((PASS += 1))
@@ -502,10 +513,19 @@ fi
 check_file "$ROOT/scripts/sync_txt_mirror.sh"
 check_executable "$ROOT/scripts/sync_txt_mirror.sh"
 
-if bash "$ROOT/scripts/sync_txt_mirror.sh" --check >/dev/null 2>&1; then
-    pass "Plain-text mirror and repository tree are in sync"
+# A GitHub source tarball or zip extract has no .git directory, so there is no
+# tracked set to compare against; drift stays strictly enforced when Git
+# metadata is present. An extract nested inside an unrelated repository
+# answers `--is-inside-work-tree` but is not itself a work tree, so compare
+# against the top level.
+if is_work_tree; then
+    if bash "$ROOT/scripts/sync_txt_mirror.sh" --check >/dev/null 2>&1; then
+        pass "Plain-text mirror and repository tree are in sync"
+    else
+        fail "Plain-text mirror or repository tree is stale (run scripts/sync_txt_mirror.sh)"
+    fi
 else
-    fail "Plain-text mirror or repository tree is stale (run scripts/sync_txt_mirror.sh)"
+    pass "Skipped git mirror drift check (not a Git work tree)"
 fi
 
 if grep -qE '^[├└]── scripts/$' "$ROOT/docs/SystemMaintenance_Tree.txt" \
@@ -515,6 +535,87 @@ if grep -qE '^[├└]── scripts/$' "$ROOT/docs/SystemMaintenance_Tree.txt" 
 else
     fail "Repository tree omits the mirror sync helper or the tree copies"
 fi
+
+# Both suites must tolerate a GitHub source tarball/zip extract while keeping
+# --check strict, and the sync helper must fall back to a filesystem scan that
+# honours the ignore rules (never publishing config/local.conf).
+if grep -q 'rev-parse --show-toplevel' "$ROOT/modules/selftest/selftest.sh" \
+    && grep -q 'rev-parse --show-toplevel' "$ROOT/tests/test_structure.sh" \
+    && grep -q 'Skipped git mirror drift check (not a Git work tree)' \
+        "$ROOT/modules/selftest/selftest.sh" \
+    && grep -q 'Skipped git mirror drift check (not a Git work tree)' \
+        "$ROOT/tests/test_structure.sh" \
+    && [[ "$(type -t is_work_tree)" == "function" ]]; then
+    pass "Both suites skip the git mirror check only outside a work tree"
+else
+    fail "A suite still fails the mirror check outside a Git work tree"
+fi
+
+if grep -q 'is_git_work_tree' "$ROOT/scripts/sync_txt_mirror.sh" \
+    && grep -q 'list_repository_files' "$ROOT/scripts/sync_txt_mirror.sh" \
+    && grep -q 'is_mirror_source' "$ROOT/scripts/sync_txt_mirror.sh" \
+    && grep -q 'config/local\\.conf' "$ROOT/scripts/sync_txt_mirror.sh" \
+    && grep -q "MIRROR_SUFFIXES=(sh bash py json conf md)" \
+        "$ROOT/scripts/sync_txt_mirror.sh"; then
+    pass "Mirror sync falls back to a filtered filesystem scan without Git"
+else
+    fail "Mirror sync cannot enumerate a non-Git source extract"
+fi
+
+# A plain (non-Git) copy of this checkout must sync to the same tree and mirror
+# set as the checkout itself, and must never publish the host override file.
+archive_sandbox=$(mktemp -d "/tmp/sysmaint_archive.XXXXXX")
+# Name the extract the way GitHub actually names its release tarballs, to prove
+# the tree header does not depend on the checkout directory name.
+archive_repo="$archive_sandbox/SystemMaintenance-0.7.0"
+mkdir -p "$archive_repo"
+# Only .git and live runtime state are stripped: the host override must be
+# filtered by the helper itself, otherwise the local.txt assertion proves
+# nothing.
+if tar -C "$ROOT" --exclude=.git \
+    --exclude=reports --exclude=snapshots --exclude=logs --exclude=backups \
+    --exclude=__pycache__ \
+    -cf - . 2>/dev/null | tar -C "$archive_repo" -xf - 2>/dev/null \
+    && printf 'BACKUP_MOUNT_DIR="/run/media/host-only"\n' \
+        > "$archive_repo/config/local.conf" \
+    && bash "$archive_repo/scripts/sync_txt_mirror.sh" >/dev/null 2>&1 \
+    && bash "$archive_repo/scripts/sync_txt_mirror.sh" --check >/dev/null 2>&1 \
+    && cmp -s "$archive_repo/SystemMaintenance_in_txt/selftest.txt" \
+        "$ROOT/SystemMaintenance_in_txt/selftest.txt" \
+    && cmp -s "$archive_repo/docs/SystemMaintenance_Tree.txt" \
+        "$ROOT/docs/SystemMaintenance_Tree.txt" \
+    && [[ ! -e "$archive_repo/SystemMaintenance_in_txt/local.txt" ]]; then
+    pass "Non-Git extract syncs to an identical mirror and tree"
+else
+    fail "Non-Git extract mirror/tree sync diverged from the checkout"
+fi
+rm -rf -- "$archive_sandbox"
+
+# A source extract nested inside an unrelated repository must not be mistaken
+# for that repository: `git ls-files` there is empty and would prune every
+# mirror while reporting success.
+nested_sandbox=$(mktemp -d "/tmp/sysmaint_nested.XXXXXX")
+nested_root="$nested_sandbox/parent/sysmaint-0.7.0"
+mkdir -p "$nested_root"
+git -C "$nested_sandbox/parent" init -q . 2>/dev/null
+if tar -C "$ROOT" --exclude=.git \
+    --exclude=reports --exclude=snapshots --exclude=logs --exclude=backups \
+    --exclude=__pycache__ \
+    -cf - . 2>/dev/null \
+    | tar -C "$nested_root" -xf - 2>/dev/null \
+    && bash "$nested_root/scripts/sync_txt_mirror.sh" >/dev/null 2>&1; then
+    nested_mirrors=$(find "$nested_root/SystemMaintenance_in_txt" \
+        -maxdepth 1 -name '*.txt' | wc -l)
+    if (( nested_mirrors > 30 )) \
+        && [[ -f "$nested_root/SystemMaintenance_in_txt/selftest.txt" ]]; then
+        pass "Extract nested in another repository keeps its mirrors"
+    else
+        fail "Nested extract pruned its mirrors (${nested_mirrors} left)"
+    fi
+else
+    fail "Nested extract sync failed"
+fi
+rm -rf -- "$nested_sandbox"
 
 if cmp -s "$ROOT/docs/SystemMaintenance_Tree.txt" \
     "$ROOT/SystemMaintenance_in_txt/SystemMaintenance_Tree.txt"; then
@@ -917,8 +1018,21 @@ rm -rf -- "$public_link_dir"
 personal_home="/home/j""w"
 personal_mount="/run/media/j""w"
 personal_host="jacob""PC"
-personal_hits=$(git -C "$ROOT" grep -I -l -F \
-    -e "$personal_home" -e "$personal_mount" -e "$personal_host" -- . 2>/dev/null || true)
+if is_work_tree; then
+    personal_hits=$(git -C "$ROOT" grep -I -l -F \
+        -e "$personal_home" -e "$personal_mount" -e "$personal_host" -- . 2>/dev/null || true)
+else
+    # Tarball/zip extracts have no index, so scan the extracted tree instead
+    # and skip runtime state plus the gitignored host override file.
+    personal_hits=$(grep -rIl -F \
+        --exclude-dir=.git --exclude-dir=.agents \
+        --exclude-dir=reports --exclude-dir=snapshots \
+        --exclude-dir=logs --exclude-dir=backups --exclude-dir=__pycache__ \
+        --exclude=local.conf \
+        -e "$personal_home" -e "$personal_mount" -e "$personal_host" \
+        "$ROOT" 2>/dev/null || true)
+    personal_hits="${personal_hits//"$ROOT/"}"
+fi
 if [[ -z "$personal_hits" ]]; then
     pass "Tracked files contain no personal home, mount, or host-name literals"
 else
