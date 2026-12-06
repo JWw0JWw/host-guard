@@ -27,8 +27,14 @@ REPORT_RETENTION_DAYS="${REPORT_RETENTION_DAYS:-30}"
 
 # Reject unexpected arguments before any findings file or report is created.
 # `help` stays valid because `sysmaint maintenance help` forwards it here.
-if (( $# > 0 )); then
+while (( $# > 0 )); do
     case "$1" in
+        --full)
+            SYSMAINT_TERMINAL_DETAIL="full"
+            ;;
+        --quiet)
+            SYSMAINT_TERMINAL_DETAIL="quiet"
+            ;;
         help|-h|--help)
             cat <<'HELP'
 SYSMAINT MAINTENANCE AUDIT
@@ -36,6 +42,8 @@ SYSMAINT MAINTENANCE AUDIT
 Usage:
     sysmaint maintenance
     sysmaint maintenance audit
+    sysmaint maintenance audit --full
+    sysmaint maintenance audit --quiet
 
 Read-only audit of reclaimable space and pending updates.
 HELP
@@ -43,11 +51,12 @@ HELP
             ;;
         *)
             error "Unexpected maintenance audit arguments: $*"
-            info "Usage: sysmaint maintenance [audit]"
+            info "Usage: sysmaint maintenance [audit] [--full|--quiet]"
             exit 2
             ;;
     esac
-fi
+    shift
+done
 
 init_findings "maintenance"
 
@@ -221,12 +230,21 @@ check_expired_reports() {
 # Main execution
 # ------------------------------------------------------------
 
-banner
-check_apt_cache
-check_autoremove_candidates
-check_pending_updates
-check_journal_usage
-check_stale_temp_files
-check_expired_reports
+run_maintenance_audit() {
+    banner
+    check_apt_cache
+    check_autoremove_candidates
+    check_pending_updates
+    check_journal_usage
+    check_stale_temp_files
+    check_expired_reports
+}
 
-finalize_findings
+if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+    # overview.sh composes the master report; keep this capture unchanged.
+    run_maintenance_audit
+    finalize_findings
+else
+    sysmaint_report_module "maintenance" "SYSMAINT MAINTENANCE AUDIT" \
+        run_maintenance_audit "sysmaint maintenance audit --full"
+fi

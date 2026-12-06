@@ -972,6 +972,186 @@ test_cli_argument_contract() {
 }
 
 # ------------------------------------------------------------
+# 16. Report capture & compact terminal digest
+# ------------------------------------------------------------
+
+test_report_terminal_digest() {
+    section "16. Report Capture & Compact Terminal Digest"
+
+    local reports_dir="$SYSMAINT_ROOT/reports"
+    local security_script="$SYSMAINT_ROOT/modules/security/security_audit.sh"
+    local maintenance_script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh"
+    local engine="$SYSMAINT_FINDINGS_ENGINE"
+    local catalog="$SYSMAINT_CATALOG_FILE"
+
+    local before after report_file output status line_count
+
+    expect_status() {
+        local expected="$1" label="$2"
+        shift 2
+        local actual=0
+        "$@" >/dev/null 2>&1 || actual=$?
+        if (( actual == expected )); then
+            record_pass "$label"
+        else
+            record_fail "$label (exit $actual, expected $expected)"
+        fi
+    }
+
+    expect_lines() {
+        local expected="$1" label="$2"
+        shift 2
+        local actual=0 text=""
+        text=$("$@" 2>&1) || actual=$?
+        local lines
+        lines=$(printf '%s\n' "$text" | wc -l)
+        if (( actual == 0 )) && (( lines == expected )); then
+            record_pass "$label"
+        else
+            record_fail "$label (exit $actual, $lines line(s))"
+        fi
+    }
+
+    before=$(find "$reports_dir" -maxdepth 1 -name 'security_*.txt' | wc -l)
+    output=$(bash "$security_script" 2>&1)
+    status=$?
+    after=$(find "$reports_dir" -maxdepth 1 -name 'security_*.txt' | wc -l)
+    report_file=$(ls -1t "$reports_dir"/security_*.txt 2>/dev/null | head -n 1 || true)
+
+    if (( status == 0 )) && (( after == before + 1 )) && [[ -n "$report_file" ]]; then
+        record_pass "security default run saves reports/security_<stamp>.txt"
+    else
+        record_fail "security default run did not save its report (exit $status)"
+    fi
+
+    if [[ -n "$report_file" ]] && [[ -s "$report_file" ]] \
+        && grep -q 'Superuser (UID 0) Accounts' "$report_file" \
+        && grep -q 'Report saved to:' "$report_file"; then
+        record_pass "saved security report keeps the complete audit body"
+    else
+        record_fail "saved security report is incomplete"
+    fi
+
+    if [[ "$output" == *"SYSMAINT SECURITY AUDIT"* ]] \
+        && [[ "$output" == *"CONCERNS ("* ]] \
+        && [[ "$output" == *"Full detail: sysmaint security --full"* ]] \
+        && [[ "$output" != *"Superuser (UID 0) Accounts"* ]]; then
+        record_pass "security terminal shows the compact digest only"
+    else
+        record_fail "security terminal output is not compact"
+    fi
+
+    output=$(bash "$security_script" --quiet 2>&1)
+    status=$?
+    line_count=$(printf '%s\n' "$output" | wc -l)
+    if (( status == 0 )) && (( line_count == 2 )) \
+        && [[ "$output" == "SYSMAINT SECURITY AUDIT: "* ]] \
+        && [[ "$output" == *"Report: "* ]]; then
+        record_pass "security --quiet prints counts and the report path only"
+    else
+        record_fail "security --quiet printed $line_count line(s): $output"
+    fi
+
+    output=$(bash "$security_script" --full 2>&1)
+    status=$?
+    if (( status == 0 )) && [[ "$output" == *"Superuser (UID 0) Accounts"* ]] \
+        && [[ "$output" == *"Report saved to:"* ]]; then
+        record_pass "security --full streams the complete saved report"
+    else
+        record_fail "security --full did not stream the full report"
+    fi
+
+    expect_status 2 "security rejects unknown flags with exit 2" \
+        bash "$security_script" --bogus
+    expect_status 0 "security --help exits 0" \
+        bash "$security_script" --help
+
+    local guard_findings guard_before guard_after guard_output
+    guard_before=$(find "$reports_dir" -maxdepth 1 -name 'security_*.txt' | wc -l)
+    guard_findings=$(mktemp "/tmp/sysmaint_overview_guard.XXXXXX")
+    guard_output=$(SYSMAINT_OVERVIEW_MODE=1 \
+        SYSMAINT_SHARED_FINDINGS_FILE="$guard_findings" \
+        bash "$security_script" 2>&1)
+    guard_after=$(find "$reports_dir" -maxdepth 1 -name 'security_*.txt' | wc -l)
+
+    if (( guard_after == guard_before )) \
+        && [[ "$guard_output" == *"Superuser (UID 0) Accounts"* ]] \
+        && [[ "$guard_output" == *"World-Writable Files in Sensitive Paths"* ]]; then
+        record_pass "overview mode writes no standalone security report"
+    else
+        record_fail "overview mode changed the security report contract"
+    fi
+    rm -f -- "$guard_findings"
+
+    before=$(find "$reports_dir" -maxdepth 1 -name 'maintenance_*.txt' | wc -l)
+    output=$(bash "$maintenance_script" 2>&1)
+    status=$?
+    after=$(find "$reports_dir" -maxdepth 1 -name 'maintenance_*.txt' | wc -l)
+    report_file=$(ls -1t "$reports_dir"/maintenance_*.txt 2>/dev/null | head -n 1 || true)
+
+    if (( status == 0 )) && (( after == before + 1 )) \
+        && [[ -s "$report_file" ]] \
+        && grep -q 'APT Package Cache Size' "$report_file"; then
+        record_pass "maintenance default run saves its complete report"
+    else
+        record_fail "maintenance default run did not save its report"
+    fi
+
+    output=$(bash "$maintenance_script" --quiet 2>&1)
+    status=$?
+    line_count=$(printf '%s\n' "$output" | wc -l)
+    if (( status == 0 )) && (( line_count == 2 )) \
+        && [[ "$output" == "SYSMAINT MAINTENANCE AUDIT: "* ]]; then
+        record_pass "maintenance --quiet prints two lines"
+    else
+        record_fail "maintenance --quiet printed $line_count line(s)"
+    fi
+
+    expect_status 2 "maintenance rejects unknown flags with exit 2" \
+        bash "$maintenance_script" --bogus
+
+    expect_lines 2 "sysmaint maintenance --quiet routes to the audit" \
+        bash "$SYSMAINT_ROOT/sysmaint" maintenance --quiet
+    expect_lines 2 "sysmaint overview run --quiet prints two lines" \
+        bash "$SYSMAINT_ROOT/sysmaint" overview run --quiet
+
+    local synthetic compact_digest quiet_digest
+    synthetic=$(mktemp "/tmp/sysmaint_digest.XXXXXX")
+    cat > "$synthetic" <<'EOF'
+2026-01-01 00:00:00	selftest	PASS	SYSMAINT_DISK_SPACE_OK	Synthetic pass		
+2026-01-01 00:00:00	selftest	WARN	SYSMAINT_SERVICE_FAILURE	Synthetic unit failure	unit=demo.service	UNIT=demo.service
+2026-01-01 00:00:00	selftest	NOTICE	SYSMAINT_APT_CACHE_LARGE	Synthetic cache notice		
+EOF
+
+    compact_digest=$(python3 "$engine" render-digest compact "$synthetic" \
+        "$catalog" "/tmp/sysmaint_digest_report.txt" "SYSMAINT TEST" \
+        "sysmaint test --full" 2>&1 || true)
+
+    if [[ "$compact_digest" == *"CONCERNS (2)"* ]] \
+        && [[ "$compact_digest" == *"[WARN] SYSMAINT_SERVICE_FAILURE (selftest)"* ]] \
+        && [[ "$compact_digest" == *"→ systemctl restart demo.service"* ]] \
+        && [[ "$compact_digest" == *"Full detail: sysmaint test --full"* ]]; then
+        record_pass "compact digest lists concerns with fix hints"
+    else
+        record_fail "compact digest output incomplete: $compact_digest"
+    fi
+
+    quiet_digest=$(python3 "$engine" render-digest quiet "$synthetic" \
+        "$catalog" "/tmp/sysmaint_digest_report.txt" "SYSMAINT TEST" "" 2>&1 || true)
+    line_count=$(printf '%s\n' "$quiet_digest" | wc -l)
+
+    if (( line_count == 2 )) \
+        && [[ "$quiet_digest" == "SYSMAINT TEST: REVIEW"* ]] \
+        && [[ "$quiet_digest" == *"Report: /tmp/sysmaint_digest_report.txt"* ]]; then
+        record_pass "quiet digest prints counts and the report path only"
+    else
+        record_fail "quiet digest output unexpected: $quiet_digest"
+    fi
+
+    rm -f -- "$synthetic"
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
 
@@ -991,6 +1171,7 @@ test_security_world_writable
 test_noise_filters
 test_txt_mirror_sync
 test_cli_argument_contract
+test_report_terminal_digest
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

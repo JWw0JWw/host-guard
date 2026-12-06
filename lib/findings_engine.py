@@ -444,6 +444,125 @@ def render_overview_sections(
     raise ValueError(f"Unknown overview render mode: {mode}")
 
 
+def digest_fix_commands(finding: Finding, catalog: Dict[str, dict]) -> List[str]:
+    commands: List[str] = []
+    remediation = remediation_entry(finding, catalog)
+
+    if remediation:
+        command = substitute_placeholders(
+            remediation.get("command", "") or "", finding.context
+        )
+        if command:
+            commands.append(command)
+
+    commands.append(f"sysmaint investigate {finding.finding_id}")
+    return commands
+
+
+def digest_module_rollup(findings: List[Finding]) -> List[str]:
+    modules = sorted({finding.module for finding in findings})
+    if len(modules) < 2:
+        return []
+
+    counted = {
+        name: {"PASS": 0, "NOTICE": 0, "WARN": 0, "CRITICAL": 0}
+        for name in modules
+    }
+
+    for finding in findings:
+        if finding.module in counted and finding.severity in counted[finding.module]:
+            counted[finding.module][finding.severity] += 1
+
+    lines = ["MODULE ROLL-UP"]
+    for name in modules:
+        counts = counted[name]
+        lines.append(
+            f"  {name:<18} {counts['PASS']} passed · "
+            f"{counts['NOTICE']} notice · {counts['WARN']} warn · "
+            f"{counts['CRITICAL']} critical"
+        )
+    return lines
+
+
+def render_digest(
+    mode: str,
+    findings_path: Path,
+    catalog_path: Path,
+    report_path: str,
+    title: str,
+    hint: str = "",
+) -> str:
+    """Render the compact terminal digest that accompanies a saved report."""
+
+    catalog = load_catalog(catalog_path)
+    findings = load_findings(findings_path)
+    counts = compute_counts(findings, catalog)
+    status = determine_overall_status(counts)
+
+    if mode == "quiet":
+        short_status = status.split(" ", 1)[0]
+        return "\n".join(
+            [
+                f"{title}: {short_status} · {counts['WARN']} warnings, "
+                f"{counts['CRITICAL']} critical, "
+                f"{counts['ACTIONABLE']} actionable",
+                f"Report: {report_path}",
+            ]
+        )
+
+    concerns: List[str] = []
+    concern_count = 0
+    seen: set = set()
+
+    priority = [
+        finding
+        for finding in findings
+        if finding.severity in ("CRITICAL", "WARN", "NOTICE")
+    ]
+    priority.sort(key=lambda f: (-f.rank, f.module, f.finding_id))
+
+    for item in priority:
+        signature = (item.finding_id, item.message)
+        if signature in seen:
+            continue
+        seen.add(signature)
+        concern_count += 1
+        concerns.append(
+            f"[{item.severity}] {item.finding_id} ({item.module}) {item.message}"
+        )
+        for command in digest_fix_commands(item, catalog):
+            concerns.append(f"  → {command}")
+
+    lines = [
+        "=" * 60,
+        f"  {title}",
+        "=" * 60,
+        f"Overall Status : {status}",
+        f"Summary Counts : {counts['PASS']} Passed | {counts['INFO']} Info | "
+        f"{counts['NOTICE']} Notice | {counts['WARN']} Warnings | "
+        f"{counts['CRITICAL']} Critical | {counts['ACTIONABLE']} Actionable",
+        f"Report         : {report_path}",
+    ]
+
+    rollup = digest_module_rollup(findings)
+    if rollup:
+        lines.append("")
+        lines.extend(rollup)
+
+    lines.append("")
+    lines.append(f"CONCERNS ({concern_count})")
+    if concerns:
+        lines.extend(concerns)
+    else:
+        lines.append("No warnings, notices or actionable findings detected.")
+
+    if hint:
+        lines.append("")
+        lines.append(f"Full detail: {hint}   (report keeps every item)")
+
+    return "\n".join(lines)
+
+
 def render_investigate(argv: List[str]) -> int:
     catalog_path = DEFAULT_CATALOG_PATH
     finding_id = ""
@@ -756,7 +875,9 @@ def main() -> int:
 
     if not cli_args:
         print(
-            "Usage: findings_engine.py (render-module | render-overview | render-investigate | get-remediation | validate-catalog) ...",
+            "Usage: findings_engine.py (render-module | render-overview | "
+            "render-digest | render-investigate | get-remediation | "
+            "validate-catalog) ...",
             file=sys.stderr,
         )
         return 2
@@ -789,6 +910,26 @@ def main() -> int:
         output = render_overview_sections(f_path, c_path, mode)
         if output:
             print(output)
+        return 0
+
+    if command == "render-digest":
+        if len(cli_args) < 5:
+            print(
+                "Usage: findings_engine.py render-digest MODE FINDINGS_FILE "
+                "CATALOG_FILE REPORT_PATH TITLE [HINT]",
+                file=sys.stderr,
+            )
+            return 2
+        mode = cli_args.pop(0)
+        f_path = Path(cli_args.pop(0))
+        c_path = Path(cli_args.pop(0))
+        report_path = cli_args.pop(0)
+        title = cli_args.pop(0)
+        hint = cli_args.pop(0) if cli_args else ""
+        if mode not in ("compact", "quiet"):
+            print(f"Unknown digest mode: {mode}", file=sys.stderr)
+            return 2
+        print(render_digest(mode, f_path, c_path, report_path, title, hint))
         return 0
 
     if command == "render-investigate":

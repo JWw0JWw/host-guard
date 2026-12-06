@@ -80,6 +80,73 @@ banner() {
 }
 
 # ------------------------------------------------------------
+# Report capture & compact terminal digest
+# ------------------------------------------------------------
+
+SYSMAINT_TERMINAL_DETAIL="${SYSMAINT_TERMINAL_DETAIL:-compact}"
+
+# Print the compact/quiet terminal digest for a saved report.
+sysmaint_render_digest() {
+    local mode="$1"
+    local findings_file="$2"
+    local report_file="$3"
+    local title="$4"
+    local hint="${5:-}"
+
+    if [[ -f "$SYSMAINT_FINDINGS_ENGINE" ]] && command_exists python3; then
+        local digest
+        digest=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-digest \
+            "$mode" "$findings_file" "$SYSMAINT_CATALOG_FILE" \
+            "$report_file" "$title" "$hint" 2>/dev/null || true)
+        if [[ -n "$digest" ]]; then
+            printf '%s\n' "$digest"
+            return 0
+        fi
+    fi
+
+    printf '[FAIL] Terminal digest unavailable; see %s\n' "$report_file"
+}
+
+# Run an audit body function and persist its complete output.
+#
+#   full     stream exactly what the report contains (tee)
+#   compact  save the full report, print concerns plus fix hints
+#   quiet    save the full report, print counts and the report path
+#
+# `SYSMAINT_OVERVIEW_MODE=1` keeps the legacy capture used by
+# overview.sh, which composes its own master report.
+sysmaint_report_module() {
+    local module="$1"
+    local title="$2"
+    local audit_function="$3"
+    local hint="${4:-}"
+
+    local report_dir="$SYSMAINT_ROOT/reports"
+    mkdir -p "$report_dir"
+
+    local report_file
+    report_file="$report_dir/${module}_$(date '+%Y%m%d_%H%M%S_%N').txt"
+
+    if [[ "$SYSMAINT_TERMINAL_DETAIL" == "full" ]]; then
+        {
+            "$audit_function"
+            finalize_findings
+            printf '\nReport saved to: %s\n' "$report_file"
+        } | tee "$report_file"
+        return
+    fi
+
+    "$audit_function" > "$report_file"
+
+    # Render before finalize_findings consumes the findings file.
+    sysmaint_render_digest "$SYSMAINT_TERMINAL_DETAIL" \
+        "$SYSMAINT_FINDINGS_FILE" "$report_file" "$title" "$hint"
+
+    finalize_findings >> "$report_file"
+    printf '\nReport saved to: %s\n' "$report_file" >> "$report_file"
+}
+
+# ------------------------------------------------------------
 # Utility helpers
 # ------------------------------------------------------------
 

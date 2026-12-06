@@ -270,7 +270,7 @@ def write_reports(duplicate_groups):
 
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 
     text_report = REPORT_DIR / f"duplicates_{timestamp}.txt"
     csv_report = REPORT_DIR / f"duplicates_{timestamp}.csv"
@@ -529,6 +529,24 @@ def main():
         ),
     )
 
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Stream the complete terminal output, including scan phases.",
+    )
+
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Print only totals and the report paths.",
+    )
+
+    parser.add_argument(
+        "--progress",
+        action="store_true",
+        help="Show the discovery/hash/report phase lines (folded by default).",
+    )
+
     args = parser.parse_args()
 
     minimum_mib = args.min_size_mib
@@ -554,18 +572,34 @@ def main():
 
     scan_root = scan_root.resolve()
 
-    print("\nSYSMAINT - DUPLICATE FILE SCAN")
-    print("=" * 60)
-    print(f"Scan location: {scan_root}")
-    print(f"Minimum file size: {format_bytes(minimum_size)}")
-    print("Excluded: cache directories and user Trash")
-    if args.clean:
-        print("Operation: READ ONLY SCAN + CONFIRMED CLEANUP REVIEW")
+    if args.full:
+        print("\nSYSMAINT - DUPLICATE FILE SCAN")
+        print("=" * 60)
+        print(f"Scan location: {scan_root}")
+        print(f"Minimum file size: {format_bytes(minimum_size)}")
+        print("Excluded: cache directories and user Trash")
+        if args.clean:
+            print("Operation: READ ONLY SCAN + CONFIRMED CLEANUP REVIEW")
+        else:
+            print("Operation: READ ONLY")
+        print()
+    elif args.quiet:
+        # Quiet prints only the totals and report paths below.
+        pass
     else:
-        print("Operation: READ ONLY")
-    print()
+        print("\nSYSMAINT - DUPLICATE FILE SCAN (read only)")
+        print(
+            f"Location: {scan_root} · Minimum: {format_bytes(minimum_size)} "
+            "· Excluded: caches, Trash"
+        )
+        if args.clean:
+            print("Operation: READ ONLY SCAN + CONFIRMED CLEANUP REVIEW")
+        else:
+            print("Operation: READ ONLY")
+        print("Scanning…")
 
-    print("[1/3] Discovering eligible files...")
+    if args.full or args.progress:
+        print("[1/3] Discovering eligible files...")
 
     files_by_size, scanned_count, discovery_skips = discover_files(
         scan_root,
@@ -578,48 +612,59 @@ def main():
         if len(files) > 1
     )
 
-    print(f"Eligible files found: {scanned_count:,}")
-    print(f"Files in same-size candidate groups: {candidate_count:,}")
-    print(f"Files skipped due to access errors: {discovery_skips:,}")
+    if args.full:
+        print(f"Eligible files found: {scanned_count:,}")
+        print(f"Files in same-size candidate groups: {candidate_count:,}")
+        print(f"Files skipped due to access errors: {discovery_skips:,}")
 
-    print("\n[2/3] Comparing SHA-256 hashes...")
+    if args.full or args.progress:
+        print("\n[2/3] Comparing SHA-256 hashes...")
 
     groups, candidates, hashed, hash_skips = identify_duplicates(
         files_by_size
     )
 
-    print(f"Candidate files: {candidates:,}")
-    print(f"Files hashed: {hashed:,}")
-    print(f"Hashing errors: {hash_skips:,}")
-    print(f"Duplicate groups confirmed: {len(groups):,}")
+    if args.full:
+        print(f"Candidate files: {candidates:,}")
+        print(f"Files hashed: {hashed:,}")
+        print(f"Hashing errors: {hash_skips:,}")
+        print(f"Duplicate groups confirmed: {len(groups):,}")
 
-    print("\n[3/3] Generating reports...")
+    if args.full or args.progress:
+        print("\n[3/3] Generating reports...")
 
     text_report, csv_report, duplicate_files, recoverable = write_reports(
         groups
     )
 
-    print("\n" + "=" * 60)
-    print("DUPLICATE SCAN SUMMARY")
-    print("=" * 60)
-    print(f"Duplicate groups: {len(groups):,}")
-    print(f"Files in duplicate groups: {duplicate_files:,}")
-    print(f"Potentially recoverable space: {format_bytes(recoverable)}")
+    if args.quiet:
+        print(f"Duplicate groups: {len(groups):,}")
+        print(f"Files in duplicate groups: {duplicate_files:,}")
+        print(f"Potentially recoverable space: {format_bytes(recoverable)}")
+        print(f"Text report: {text_report}")
+        print(f"CSV report:  {csv_report}")
+    else:
+        print("\n" + "=" * 60)
+        print("DUPLICATE SCAN SUMMARY")
+        print("=" * 60)
+        print(f"Duplicate groups: {len(groups):,}")
+        print(f"Files in duplicate groups: {duplicate_files:,}")
+        print(f"Potentially recoverable space: {format_bytes(recoverable)}")
 
-    for tier in sorted(TIER_LABELS):
-        tier_group_count = sum(
-            1 for group in groups if group["tier"] == tier
-        )
-        print(
-            f"Tier {tier} groups ({TIER_LABELS[tier]}): "
-            f"{tier_group_count:,}"
-        )
+        for tier in sorted(TIER_LABELS):
+            tier_group_count = sum(
+                1 for group in groups if group["tier"] == tier
+            )
+            print(
+                f"Tier {tier} groups ({TIER_LABELS[tier]}): "
+                f"{tier_group_count:,}"
+            )
 
-    print(f"Text report: {text_report}")
-    print(f"CSV report:  {csv_report}")
+        print(f"Text report: {text_report}")
+        print(f"CSV report:  {csv_report}")
 
-    if not args.clean:
-        print("\nNo files were modified, moved, or deleted.")
+        if not args.clean:
+            print("\nNo files were modified, moved, or deleted.")
 
     if discovery_skips or hash_skips:
         print(

@@ -70,12 +70,41 @@ run_module_section() {
 }
 
 # ------------------------------------------------------------
+# Compose the master overview report
+# ------------------------------------------------------------
+
+compose_overview_report() {
+    local report_file="$1"
+    local body_file="$2"
+    local overall_status="$3"
+    local summary_counts="$4"
+    local priority_block="$5"
+    local diagnostics_block="$6"
+
+    banner
+    printf 'Generated      : %s\n' "$(timestamp)"
+    printf 'Hostname       : %s\n' "$(hostname)"
+    printf 'Kernel         : %s\n' "$(uname -r)"
+    printf 'Overall Status : %s\n' "$overall_status"
+    printf 'Summary Counts : %s\n' "$summary_counts"
+
+    if [[ -n "$priority_block" ]]; then
+        printf '\n%s\n' "$priority_block"
+    fi
+
+    cat "$body_file"
+
+    printf '\n%s\n' "$diagnostics_block"
+    printf '\nReport saved to: %s\n' "$report_file"
+}
+
+# ------------------------------------------------------------
 # Generate master overview report
 # ------------------------------------------------------------
 
 generate_overview() {
     local stamp
-    stamp=$(date '+%Y%m%d_%H%M%S')
+    stamp=$(date '+%Y%m%d_%H%M%S_%N')
     local report_file="$REPORT_DIR/overview_${stamp}.txt"
 
     local shared_findings
@@ -101,7 +130,7 @@ generate_overview() {
         printf '  MODULE: BASELINE & TREND ANALYSIS\n'
         printf '============================================================\n'
         python3 "$SYSMAINT_ROOT/lib/baseline_engine.py" record "$shared_findings"
-        
+
         printf '\n============================================================\n'
         printf '  MODULE: SOFTWARE & PERSISTENCE DRIFT\n'
         printf '============================================================\n'
@@ -116,28 +145,26 @@ generate_overview() {
     counts_line=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$shared_findings" "$SYSMAINT_CATALOG_FILE")
     IFS=$'\t' read -r overall_status c_pass c_info c_notice c_warn c_crit c_act <<< "$counts_line"
 
+    local summary_counts
+    summary_counts="$c_pass Passed | $c_info Info | $c_notice Notice | $c_warn Warnings | $c_crit Critical | $c_act Actionable"
+
     local priority_block diagnostics_block
     priority_block=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview priority "$shared_findings" "$SYSMAINT_CATALOG_FILE")
     diagnostics_block=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview diagnostics "$shared_findings" "$SYSMAINT_CATALOG_FILE")
 
-    {
-        banner
-        printf 'Generated      : %s\n' "$(timestamp)"
-        printf 'Hostname       : %s\n' "$(hostname)"
-        printf 'Kernel         : %s\n' "$(uname -r)"
-        printf 'Overall Status : %s\n' "$overall_status"
-        printf 'Summary Counts : %s Passed | %s Info | %s Notice | %s Warnings | %s Critical | %s Actionable\n' \
-            "$c_pass" "$c_info" "$c_notice" "$c_warn" "$c_crit" "$c_act"
+    if [[ "$SYSMAINT_TERMINAL_DETAIL" == "full" ]]; then
+        compose_overview_report "$report_file" "$body_file" "$overall_status" \
+            "$summary_counts" "$priority_block" "$diagnostics_block" \
+            | tee "$report_file"
+    else
+        compose_overview_report "$report_file" "$body_file" "$overall_status" \
+            "$summary_counts" "$priority_block" "$diagnostics_block" \
+            > "$report_file"
 
-        if [[ -n "$priority_block" ]]; then
-            printf '\n%s\n' "$priority_block"
-        fi
-
-        cat "$body_file"
-
-        printf '\n%s\n' "$diagnostics_block"
-        printf '\nReport saved to: %s\n' "$report_file"
-    } | tee "$report_file"
+        sysmaint_render_digest "$SYSMAINT_TERMINAL_DETAIL" \
+            "$shared_findings" "$report_file" "SYSMAINT OVERVIEW" \
+            "sysmaint overview --full"
+    fi
 
     rm -f -- "$shared_findings" "$body_file"
     unset SYSMAINT_SHARED_FINDINGS_FILE
@@ -157,25 +184,41 @@ generate_overview() {
 # Entrypoint
 # ------------------------------------------------------------
 
-if (( $# > 1 )); then
-    error "Unexpected overview arguments: ${*:2}"
-    info "Usage: sysmaint overview [diff]"
-    exit 2
-fi
+overview_detail="compact"
+overview_subcommand=""
 
-case "${1:-run}" in
-    run|"")
+for argument in "$@"; do
+    case "$argument" in
+        --full)
+            overview_detail="full"
+            ;;
+        --quiet)
+            overview_detail="quiet"
+            ;;
+        run|diff)
+            overview_subcommand="$argument"
+            ;;
+        help|-h|--help)
+            overview_subcommand="help"
+            ;;
+        *)
+            error "Unknown overview subcommand: $argument"
+            info "Usage: sysmaint overview [run|diff] [--full|--quiet]"
+            exit 2
+            ;;
+    esac
+done
+
+SYSMAINT_TERMINAL_DETAIL="$overview_detail"
+
+case "${overview_subcommand:-run}" in
+    run)
         generate_overview
         ;;
     diff)
         compare_reports
         ;;
-    help|-h|--help)
-        info "Usage: sysmaint overview [diff]"
-        ;;
-    *)
-        error "Unknown overview subcommand: $1"
-        info "Usage: sysmaint overview [diff]"
-        exit 2
+    help)
+        info "Usage: sysmaint overview [run|diff] [--full|--quiet]"
         ;;
 esac

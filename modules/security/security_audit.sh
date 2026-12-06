@@ -20,8 +20,6 @@ if [[ -f "$SYSMAINT_CONFIG" ]]; then
     source "$SYSMAINT_CONFIG"
 fi
 
-init_findings "security"
-
 # ------------------------------------------------------------
 # UID 0 account check
 # ------------------------------------------------------------
@@ -289,19 +287,46 @@ if [[ -n "${SYSMAINT_SECURITY_NO_AUTORUN:-}" ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
-if (( $# > 0 )); then
-    error "Unexpected security arguments: $*"
-    info "Usage: sysmaint security"
-    exit 2
+while (( $# > 0 )); do
+    case "$1" in
+        --full)
+            SYSMAINT_TERMINAL_DETAIL="full"
+            ;;
+        --quiet)
+            SYSMAINT_TERMINAL_DETAIL="quiet"
+            ;;
+        help|-h|--help)
+            info "Usage: sysmaint security [--full|--quiet]"
+            exit 0
+            ;;
+        *)
+            error "Unexpected security arguments: $*"
+            info "Usage: sysmaint security [--full|--quiet]"
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+# Start findings only after flags validate so invalid usage leaks nothing.
+init_findings "security"
+
+run_security_audit() {
+    banner
+    check_uid_zero
+    check_firewall
+    check_apparmor
+    check_tmp_permissions
+    check_security_updates
+    check_security_drift
+    check_world_writable_paths
+}
+
+if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+    # overview.sh composes the master report; keep this capture unchanged.
+    run_security_audit
+    finalize_findings
+else
+    sysmaint_report_module "security" "SYSMAINT SECURITY AUDIT" \
+        run_security_audit "sysmaint security --full"
 fi
-
-banner
-check_uid_zero
-check_firewall
-check_apparmor
-check_tmp_permissions
-check_security_updates
-check_security_drift
-check_world_writable_paths
-
-finalize_findings

@@ -477,6 +477,54 @@ for script in "$ROOT/modules/investigate/investigate.sh" \
     fi
 done
 
+# Report capture: full report on disk, compact terminal digest.
+if grep -q 'sysmaint_report_module' "$ROOT/lib/common.sh" \
+    && grep -q 'render-digest' "$ROOT/lib/findings_engine.py"; then
+    pass "Report capture and digest rendering are wired"
+else
+    fail "Report capture or digest rendering is missing"
+fi
+
+if grep -q 'SYSMAINT_TERMINAL_DETAIL' "$ROOT/modules/overview/overview.sh" \
+    && grep -q -- '--full' "$ROOT/modules/overview/overview.sh" \
+    && grep -q -- '--quiet' "$ROOT/modules/overview/overview.sh"; then
+    pass "Overview accepts --full and --quiet in any position"
+else
+    fail "Overview flag handling is missing"
+fi
+
+if grep -q 'sysmaint_report_module "security"' \
+    "$ROOT/modules/security/security_audit.sh" \
+    && grep -q 'sysmaint_report_module "maintenance"' \
+    "$ROOT/modules/maintenance/maintenance_audit.sh"; then
+    pass "Security and maintenance write full reports with compact digests"
+else
+    fail "Security or maintenance report capture is missing"
+fi
+
+if grep -q 'SYSMAINT_OVERVIEW_MODE' \
+    "$ROOT/modules/security/security_audit.sh" \
+    && grep -q 'SYSMAINT_OVERVIEW_MODE' \
+    "$ROOT/modules/maintenance/maintenance_audit.sh"; then
+    pass "Security and maintenance honour the overview-mode guard"
+else
+    fail "Overview-mode guard is missing"
+fi
+
+if grep -q -- '--full' "$ROOT/modules/storage/duplicate_scan.py" \
+    && grep -q -- '--quiet' "$ROOT/modules/storage/duplicate_scan.py" \
+    && grep -q -- '--progress' "$ROOT/modules/storage/duplicate_scan.py"; then
+    pass "Duplicate scan folds phases and accepts --full/--quiet/--progress"
+else
+    fail "Duplicate scan output flags are missing"
+fi
+
+if grep -q -- '--full|--quiet' "$ROOT/sysmaint"; then
+    pass "sysmaint maintenance routes --full/--quiet to the audit"
+else
+    fail "sysmaint maintenance flag routing is missing"
+fi
+
 # Final results.
 printf '\n%s\n' "============================================================"
 printf 'PASSED: %d\n' "$PASS"
