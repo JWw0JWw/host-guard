@@ -38,18 +38,16 @@ MIRROR_TREE_FILE="$MIRROR_DIR/SystemMaintenance_Tree.txt"
 # identical before and after the first audit run on a fresh checkout.
 RUNTIME_DIRS=(backups logs reports snapshots)
 
-# Runtime artifacts are rewritten by ordinary audits and are not tracked;
-# this guard keeps them out of the mirror even if one is ever force-added.
-VOLATILE_PATHS='^(snapshots|reports|logs|backups)/'
-
 # Mirrored file types (the sysmaint entrypoint is matched by name).
 MIRROR_SUFFIXES=(sh bash py json conf md)
 
-# Paths that are never part of the tracked set, used only when the extract
-# has no Git metadata to ask. Runtime state and agent metadata are excluded at
-# the repository root only, matching .gitignore; config/local.conf is excluded
-# anywhere because it holds host-specific values that must never be published.
-UNTRACKED_PATHS='^(\.git|\.agents|\.freebuff|snapshots|reports|logs|backups)(/|$)|(^|/)__pycache__/|(\.pyc|\.o|\.log|\.DS_Store)$|(^|/)config/local\.conf$'
+# The single owner of the ignore rules. A GitHub source tarball or zip
+# download carries no .gitignore, so the filesystem fallback filters with this
+# expression; a checkout applies the same rules to its tracked set so both
+# enumerations describe exactly one repository. Runtime state is excluded even
+# if force-added, and config/local.conf is excluded anywhere because it holds
+# host-specific values that must never be published.
+IGNORED_PATHS='^(\.git|\.agents|\.freebuff|snapshots|reports|logs|backups)(/|$)|(^|/)__pycache__/|(\.pyc|\.o|\.log|\.DS_Store)$|(^|/)config/local\.conf$'
 
 declare -A MIRROR_SOURCES=()
 
@@ -87,22 +85,29 @@ is_git_work_tree() {
     [[ "$toplevel" == "$(cd -- "$SYSMAINT_ROOT" && pwd -P)" ]]
 }
 
-# Prints every candidate repository file, NUL-separated and relative to the
-# root. Git checkouts use the tracked set; a GitHub tarball/zip extract has no
-# metadata, so its files are enumerated and filtered to the tracked set.
+# Prints every path the mirror and tree may consider, NUL-separated and
+# relative to the root. This is the only enumeration: Git checkouts use the
+# tracked set, while a GitHub tarball/zip extract has no metadata and is read
+# from the filesystem. Both sources then pass through the same filters below.
+enumerate_repository_files() {
+    if is_git_work_tree; then
+        git -C "$SYSMAINT_ROOT" ls-files -z
+    else
+        (cd -- "$SYSMAINT_ROOT" && find . -type f -print0 2>/dev/null)
+    fi
+}
+
+# Applies the ignore rules and skips paths that are not present in the working
+# tree, so a deletion still staged in Git cannot become a mirror source.
 list_repository_files() {
     local relative
 
-    if is_git_work_tree; then
-        git -C "$SYSMAINT_ROOT" ls-files -z
-        return 0
-    fi
-
     while IFS= read -r -d '' relative; do
         relative="${relative#./}"
-        [[ "$relative" =~ $UNTRACKED_PATHS ]] && continue
+        [[ "$relative" =~ $IGNORED_PATHS ]] && continue
+        [[ -f "$SYSMAINT_ROOT/$relative" ]] || continue
         printf '%s\0' "$relative"
-    done < <(cd -- "$SYSMAINT_ROOT" && find . -type f -print0 2>/dev/null)
+    done < <(enumerate_repository_files)
 }
 
 # The mirror covers shell, Python, JSON, config and markdown files plus the
@@ -128,17 +133,6 @@ collect_mirror_sources() {
     local relative name stem
 
     while IFS= read -r -d '' relative; do
-        if [[ "$relative" =~ $VOLATILE_PATHS ]]; then
-            continue
-        fi
-
-        # A file deleted from the working tree is not a mirror source, so
-        # the tree matches the commit that removes it (Git still lists it
-        # until that deletion is staged).
-        if [[ ! -f "$SYSMAINT_ROOT/$relative" ]]; then
-            continue
-        fi
-
         if ! is_mirror_source "$relative"; then
             continue
         fi
@@ -214,7 +208,6 @@ tree_sources() {
     local stem relative
 
     while IFS= read -r -d '' relative; do
-        [[ -f "$SYSMAINT_ROOT/$relative" ]] || continue
         printf '%s\n' "$relative"
     done < <(list_repository_files)
 

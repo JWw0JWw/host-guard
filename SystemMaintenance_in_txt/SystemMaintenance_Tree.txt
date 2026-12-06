@@ -1,4 +1,7 @@
 SystemMaintenance
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── .gitignore
 ├── AGENTS.md
 ├── LICENSE
@@ -98,4 +101,4 @@ SystemMaintenance
 └── tests/
     └── test_structure.sh
 
-25 directories, 73 files
+27 directories, 74 files

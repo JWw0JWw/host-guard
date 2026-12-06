@@ -45,6 +45,8 @@ SystemMaintenance/
 ├── sysmaint                          # Main CLI entrypoint and command router
 ├── README.md                         # Installation, quickstart, modules, safety model & configuration
 ├── LICENSE                           # MIT license
+├── .github/
+│   └── workflows/ci.yml              # GitHub Actions release gates (catalog, mirror, suites, non-Git archive)
 ├── config/
 │   ├── diagnostic_catalog.json       # Central catalog of SYSMAINT_* IDs, significance, diagnostics & remediation
 │   ├── settings.conf                 # Portable tracked thresholds, ignore filters, schedules & retention values
@@ -151,3 +153,4 @@ Before considering any task complete, agents **must** run and pass:
 3. `bash tests/test_structure.sh` (verifies structural assertions, CLI command registration, `pipefail` hygiene, and non-destructive argument guards).
 4. Whenever new files, commands, settings, or maintenance actions are added, update `tests/test_structure.sh` and `modules/selftest/selftest.sh` to cover them, including dual retention (selftest section 20), notifications (section 21), and public-release portability/ergonomics (section 22).
 5. Update `PROGRESS.md` and run `bash scripts/sync_txt_mirror.sh` (followed by `bash scripts/sync_txt_mirror.sh --check`) so `SystemMaintenance_in_txt/` and `docs/SystemMaintenance_Tree.txt` remain current.
+6. CI (`.github/workflows/ci.yml`) mirrors these gates on every push and pull request, including both suites inside a relocated non-Git `git archive` export.

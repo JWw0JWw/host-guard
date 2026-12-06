@@ -562,6 +562,33 @@ else
     fail "Mirror sync cannot enumerate a non-Git source extract"
 fi
 
+# GitHub Actions must run the same release gates on every push and pull
+# request, including both suites inside a relocated non-Git source export.
+check_file "$ROOT/.github/workflows/ci.yml"
+if [[ -f "$ROOT/.github/workflows/ci.yml" ]] \
+    && grep -qE '^on:$' "$ROOT/.github/workflows/ci.yml" \
+    && grep -qE '^  push:$' "$ROOT/.github/workflows/ci.yml" \
+    && grep -qE '^  pull_request:$' "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF 'runs-on: ubuntu-latest' "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF 'validate-catalog config/diagnostic_catalog.json' \
+        "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF 'bash scripts/sync_txt_mirror.sh --check' \
+        "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF './sysmaint selftest' "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF 'bash tests/test_structure.sh' \
+        "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF 'git archive HEAD' "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF '/tmp/SystemMaintenance-ci-export' \
+        "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF 'bash "$EXPORT_DIR/sysmaint" selftest' \
+        "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF 'bash "$EXPORT_DIR/tests/test_structure.sh"' \
+        "$ROOT/.github/workflows/ci.yml"; then
+    pass "CI workflow runs the catalog, mirror, suite, and non-Git archive gates"
+else
+    fail "CI workflow is missing a core release gate or the non-Git archive run"
+fi
+
 # A plain (non-Git) copy of this checkout must sync to the same tree and mirror
 # set as the checkout itself, and must never publish the host override file.
 archive_sandbox=$(mktemp -d "/tmp/sysmaint_archive.XXXXXX")

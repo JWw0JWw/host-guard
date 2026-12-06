@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Release gates (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate diagnostic catalog
+        run: python3 lib/findings_engine.py validate-catalog config/diagnostic_catalog.json
+
+      - name: Verify plain-text mirror and repository tree
+        run: bash scripts/sync_txt_mirror.sh --check
+
+      - name: Run toolkit self-test
+        run: ./sysmaint selftest
+
+      - name: Run structural test suite
+        run: bash tests/test_structure.sh
+
+      - name: Run suites from a non-Git source archive
+        run: |
+          set -o pipefail
+          EXPORT_DIR=/tmp/SystemMaintenance-ci-export
+          rm -rf "$EXPORT_DIR"
+          mkdir -p "$EXPORT_DIR"
+          git archive HEAD | tar -x -C "$EXPORT_DIR"
+          test ! -d "$EXPORT_DIR/.git"
+          bash "$EXPORT_DIR/sysmaint" selftest
+          bash "$EXPORT_DIR/tests/test_structure.sh"
