@@ -15,6 +15,14 @@ SYSMAINT_LOG_DIR="$SYSMAINT_ROOT/logs"
 SYSMAINT_LOG_FILE="$SYSMAINT_LOG_DIR/sysmaint.log"
 SYSMAINT_FINDINGS_ENGINE="$SYSMAINT_ROOT/lib/findings_engine.py"
 SYSMAINT_CATALOG_FILE="$SYSMAINT_ROOT/config/diagnostic_catalog.json"
+SYSMAINT_REPORTS_DIR="${SYSMAINT_REPORTS_DIR:-$SYSMAINT_ROOT/reports}"
+SYSMAINT_RETENTION_ENGINE="$SYSMAINT_ROOT/lib/report_retention.py"
+SYSMAINT_NOTIFY_ENGINE="$SYSMAINT_ROOT/lib/notify_engine.py"
+SYSMAINT_SETTINGS_FILE="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
+SYSMAINT_NOTIFY_STATE_DIR="${SYSMAINT_NOTIFY_STATE_DIR:-$SYSMAINT_ROOT/snapshots/notifications}"
+
+# Python report/notification helpers and child modules use these paths.
+export SYSMAINT_REPORTS_DIR SYSMAINT_SETTINGS_FILE SYSMAINT_NOTIFY_STATE_DIR
 
 mkdir -p "$SYSMAINT_LOG_DIR"
 
@@ -107,6 +115,88 @@ sysmaint_render_digest() {
     printf '[FAIL] Terminal digest unavailable; see %s\n' "$report_file"
 }
 
+# Apply age and per-type count retention after a report is saved.
+# Failures are logged but never fail the audit that produced the report.
+sysmaint_prune_reports() {
+    local report_type="$1"
+    local output status
+
+    [[ -f "$SYSMAINT_RETENTION_ENGINE" ]] || return 0
+    command_exists python3 || return 0
+    [[ -d "$SYSMAINT_REPORTS_DIR" ]] || return 0
+
+    output=$(python3 "$SYSMAINT_RETENTION_ENGINE" prune \
+        --reports-dir "$SYSMAINT_REPORTS_DIR" \
+        --type "$report_type" \
+        --settings "$SYSMAINT_SETTINGS_FILE" 2>&1)
+    status=$?
+
+    if [[ -n "$output" ]]; then
+        log_write "INFO" "Report retention (${report_type}): ${output//$'\n'/ | }"
+    fi
+    if (( status != 0 )); then
+        warning "Automatic report retention for '${report_type}' did not complete cleanly."
+    fi
+
+    return 0
+}
+
+# Record the current non-passing findings for future new-issue diffing and,
+# when requested, deliver a non-intrusive desktop notification. Delivery
+# failures never change the report's exit status.
+sysmaint_notify_report() {
+    local report_type="$1"
+    local findings_file="$2"
+    local report_file="$3"
+    local deliver="no" notify_bin output status
+    local -a command
+
+    [[ -f "$SYSMAINT_NOTIFY_ENGINE" ]] || return 0
+    command_exists python3 || return 0
+    [[ -f "$findings_file" ]] || return 0
+
+    if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" && "$report_type" != "overview" ]]; then
+        return 0
+    fi
+
+    if [[ "${SYSMAINT_NOTIFY_REQUESTED:-0}" == "1" || "${SYSMAINT_TIMER_NOTIFY:-0}" == "1" ]]; then
+        deliver="yes"
+    fi
+
+    notify_bin="${SYSMAINT_NOTIFY_SEND:-notify-send}"
+    if [[ "$deliver" == "yes" && "${SYSMAINT_NOTIFY_DRY_RUN:-0}" != "1" ]]; then
+        if ! command_exists "$notify_bin"; then
+            log_write "INFO" "Desktop notification skipped (${report_type}): ${notify_bin} is unavailable."
+            deliver="no"
+        elif [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" && -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+            log_write "INFO" "Desktop notification skipped (${report_type}): no graphical/D-Bus session."
+            deliver="no"
+        fi
+    fi
+
+    command=(python3 "$SYSMAINT_NOTIFY_ENGINE" report \
+        --type "$report_type" \
+        --findings "$findings_file" \
+        --report "$report_file" \
+        --catalog "$SYSMAINT_CATALOG_FILE" \
+        --state-dir "${SYSMAINT_NOTIFY_STATE_DIR:-$SYSMAINT_ROOT/snapshots/notifications}" \
+        --deliver "$deliver" \
+        --notify-send "$notify_bin")
+    [[ "${SYSMAINT_NOTIFY_DRY_RUN:-0}" == "1" ]] && command+=(--dry-run)
+
+    output=$("${command[@]}" 2>&1)
+    status=$?
+
+    if [[ -n "$output" ]]; then
+        log_write "INFO" "Notification (${report_type}): ${output//$'\n'/ | }"
+    fi
+    if (( status != 0 )); then
+        log_write "INFO" "Notification (${report_type}) did not complete; report status is unchanged."
+    fi
+
+    return 0
+}
+
 # Run an audit body function and persist its complete output.
 #
 #   full     stream exactly what the report contains (tee)
@@ -121,7 +211,7 @@ sysmaint_report_module() {
     local audit_function="$3"
     local hint="${4:-}"
 
-    local report_dir="$SYSMAINT_ROOT/reports"
+    local report_dir="$SYSMAINT_REPORTS_DIR"
     mkdir -p "$report_dir"
 
     local report_file
@@ -130,9 +220,11 @@ sysmaint_report_module() {
     if [[ "$SYSMAINT_TERMINAL_DETAIL" == "full" ]]; then
         {
             "$audit_function"
+            sysmaint_notify_report "$module" "$SYSMAINT_FINDINGS_FILE" "$report_file"
             finalize_findings
             printf '\nReport saved to: %s\n' "$report_file"
         } | tee "$report_file"
+        sysmaint_prune_reports "$module"
         return
     fi
 
@@ -142,8 +234,10 @@ sysmaint_report_module() {
     sysmaint_render_digest "$SYSMAINT_TERMINAL_DETAIL" \
         "$SYSMAINT_FINDINGS_FILE" "$report_file" "$title" "$hint"
 
+    sysmaint_notify_report "$module" "$SYSMAINT_FINDINGS_FILE" "$report_file"
     finalize_findings >> "$report_file"
     printf '\nReport saved to: %s\n' "$report_file" >> "$report_file"
+    sysmaint_prune_reports "$module"
 }
 
 # ------------------------------------------------------------
@@ -157,7 +251,7 @@ command_exists() {
 sysmaint_init() {
     mkdir -p \
         "$SYSMAINT_LOG_DIR" \
-        "$SYSMAINT_ROOT/reports" \
+        "$SYSMAINT_REPORTS_DIR" \
         "$SYSMAINT_ROOT/snapshots" \
         "$SYSMAINT_ROOT/backups"
     touch "$SYSMAINT_LOG_FILE"

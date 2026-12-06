@@ -295,13 +295,16 @@ while (( $# > 0 )); do
         --quiet)
             SYSMAINT_TERMINAL_DETAIL="quiet"
             ;;
+        --notify)
+            SYSMAINT_NOTIFY_REQUESTED=1
+            ;;
         help|-h|--help)
-            info "Usage: sysmaint security [--full|--quiet]"
+            info "Usage: sysmaint security [--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected security arguments: $*"
-            info "Usage: sysmaint security [--full|--quiet]"
+            info "Usage: sysmaint security [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac

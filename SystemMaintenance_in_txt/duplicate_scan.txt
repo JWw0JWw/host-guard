@@ -27,7 +27,29 @@ from pathlib import Path
 SYSMAINT_ROOT = Path(
     os.environ.get("SYSMAINT_ROOT", Path.home() / "SystemMaintenance")
 )
-REPORT_DIR = SYSMAINT_ROOT / "reports"
+REPORT_DIR = Path(
+    os.environ.get("SYSMAINT_REPORTS_DIR", str(SYSMAINT_ROOT / "reports"))
+)
+SETTINGS_PATH = Path(
+    os.environ.get(
+        "SYSMAINT_SETTINGS_FILE",
+        str(SYSMAINT_ROOT / "config/settings.conf"),
+    )
+)
+
+LIB_DIR = SYSMAINT_ROOT / "lib"
+if str(LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+
+try:
+    import report_retention
+except ImportError:
+    report_retention = None
+
+try:
+    import notify_engine
+except ImportError:
+    notify_engine = None
 
 DEFAULT_MIN_SIZE_MIB = 1
 HASH_CHUNK_SIZE = 4 * 1024 * 1024  # 4 MiB
@@ -547,6 +569,12 @@ def main():
         help="Show the discovery/hash/report phase lines (folded by default).",
     )
 
+    parser.add_argument(
+        "--notify",
+        action="store_true",
+        help="Send a desktop notification after the report (requires a GUI/D-Bus session).",
+    )
+
     args = parser.parse_args()
 
     minimum_mib = args.min_size_mib
@@ -636,6 +664,42 @@ def main():
     text_report, csv_report, duplicate_files, recoverable = write_reports(
         groups
     )
+
+    if report_retention is not None:
+        try:
+            report_retention.prune_type(
+                REPORT_DIR,
+                "duplicates",
+                settings_path=SETTINGS_PATH,
+                quiet=True,
+            )
+        except Exception as exc:
+            print(
+                f"[INFO] Automatic report retention skipped: {exc}",
+                file=sys.stderr,
+            )
+
+    if notify_engine is not None:
+        try:
+            notify_engine.notify_duplicates(
+                groups,
+                text_report,
+                total_files=duplicate_files,
+                recoverable_bytes=recoverable,
+                deliver=(
+                    args.notify
+                    or os.environ.get("SYSMAINT_TIMER_NOTIFY") == "1"
+                ),
+                notify_send=os.environ.get(
+                    "SYSMAINT_NOTIFY_SEND", "notify-send"
+                ),
+                dry_run=os.environ.get("SYSMAINT_NOTIFY_DRY_RUN") == "1",
+            )
+        except Exception as exc:
+            print(
+                f"[INFO] Desktop notification skipped: {exc}",
+                file=sys.stderr,
+            )
 
     if args.quiet:
         print(f"Duplicate groups: {len(groups):,}")

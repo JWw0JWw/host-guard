@@ -76,7 +76,7 @@ init_findings "diagnostics"
 sysmaint_init
 
 if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" != "1" ]]; then
-    REPORT_FILE="$SYSMAINT_ROOT/reports/diagnostics_$(date +%Y%m%d_%H%M%S).txt"
+    REPORT_FILE="$SYSMAINT_REPORTS_DIR/diagnostics_$(date +%Y%m%d_%H%M%S).txt"
     # Show diagnostic output in the terminal and save a report.
     exec > >(tee "$REPORT_FILE") 2>&1
 else
@@ -226,3 +226,7 @@ fi
 info "Diagnostics are read-only. No system settings or files were modified."
 
 finalize_findings
+
+if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" != "1" ]]; then
+    sysmaint_prune_reports "diagnostics"
+fi

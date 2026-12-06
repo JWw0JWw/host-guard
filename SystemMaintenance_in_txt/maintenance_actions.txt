@@ -18,11 +18,15 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SYSMAINT_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
+SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
 
 if [[ -f "$SYSMAINT_CONFIG" ]]; then
     source "$SYSMAINT_CONFIG"
 fi
+
+REPORTS_DIR="${SYSMAINT_REPORTS_DIR:-$SYSMAINT_ROOT/reports}"
+export SYSMAINT_REPORTS_DIR="$REPORTS_DIR"
+export SYSMAINT_SETTINGS_FILE="$SYSMAINT_CONFIG"
 
 JOURNAL_RETENTION_DAYS="${JOURNAL_RETENTION_DAYS:-30}"
 JOURNAL_MAX_SIZE="${JOURNAL_MAX_SIZE:-500M}"
@@ -356,11 +360,11 @@ clean_temporary_files() {
 clean_old_reports() {
     local auto="${1:-false}"
     local finding_id="SYSMAINT_EXPIRED_REPORTS"
-    local report_dir="$SYSMAINT_ROOT/reports"
+    local report_dir="$REPORTS_DIR"
     local -a old_reports=()
 
     section "Old Report Cleanup"
-    info "Configured report retention: ${REPORT_RETENTION_DAYS} days"
+    info "Configured report retention: ${REPORT_RETENTION_DAYS} days plus per-type count caps"
 
     if ! load_remediation "$finding_id"; then
         return 1
@@ -381,17 +385,21 @@ clean_old_reports() {
         bash -c "$verify" 2>&1 | sed 's/^/  /' || true
     fi
 
+    if [[ ! -f "$SYSMAINT_RETENTION_ENGINE" ]] || ! command_exists python3; then
+        error "Report retention engine unavailable; no reports were removed."
+        return 1
+    fi
+
     mapfile -t old_reports < <(
-        find "$report_dir" \
-            -maxdepth 1 \
-            -type f \
-            \( -name '*.txt' -o -name '*.csv' \) \
-            -mtime "+${REPORT_RETENTION_DAYS}" \
-            2>/dev/null | sort
+        python3 "$SYSMAINT_RETENTION_ENGINE" select \
+            --reports-dir "$report_dir" \
+            --all \
+            --days "$REPORT_RETENTION_DAYS" \
+            --settings "$SYSMAINT_CONFIG" 2>/dev/null
     )
 
     if (( ${#old_reports[@]} == 0 )); then
-        success "No reports older than ${REPORT_RETENTION_DAYS} days were found."
+        success "No reports exceed age or per-type count retention."
         return 0
     fi
 
@@ -425,7 +433,7 @@ clean_old_reports() {
     done
 
     if (( failed == 0 )); then
-        success "Removed ${deleted} report file(s) older than ${REPORT_RETENTION_DAYS} days."
+        success "Removed ${deleted} report file(s) beyond age or per-type count retention."
     else
         warning "Removed ${deleted} file(s), but ${failed} failed."
         return 1
@@ -487,7 +495,7 @@ show_action_help() {
         "  autoremove     Review and remove unused packages" \
         "  journal-clean  Apply configured journal limits" \
         "  temp-clean     Preview and apply systemd temp cleanup" \
-        "  clean-reports  Remove reports older than configured retention" \
+        "  clean-reports  Apply age and per-type count report retention" \
         "                 (--auto permits non-interactive Level 1 cleanup)" \
         "  update-index   Refresh APT package lists" \
         "  upgrade        Install available package upgrades" \

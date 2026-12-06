@@ -703,6 +703,97 @@ else
     fail "timer CLI exit-code contract is broken"
 fi
 
+check_file "$ROOT/lib/report_retention.py"
+check_file "$ROOT/lib/notify_engine.py"
+
+missing_retention_keys=""
+for report in overview health boot network storage security packages hardware diagnostics maintenance duplicates; do
+    key="MAX_REPORTS_${report^^}"
+    grep -q "^${key}=" "$ROOT/config/settings.conf" || missing_retention_keys+="$key "
+done
+if [[ -z "$missing_retention_keys" ]] \
+    && grep -q '^REPORT_RETENTION_DAYS=' "$ROOT/config/settings.conf" \
+    && grep -q '^TIMER_NOTIFY_ENABLED=false' "$ROOT/config/settings.conf"; then
+    pass "settings.conf defines age retention, eleven report caps, and notify default off"
+else
+    fail "settings.conf is missing retention or notification keys: $missing_retention_keys"
+fi
+
+if grep -q 'sysmaint_prune_reports' "$ROOT/lib/common.sh" \
+    && grep -q 'sysmaint_prune_reports' "$ROOT/modules/overview/overview.sh" \
+    && grep -q 'sysmaint_prune_reports' "$ROOT/modules/diagnostics/diagnostics.sh" \
+    && grep -q 'prune_type' "$ROOT/modules/storage/duplicate_scan.py" \
+    && grep -q 'SYSMAINT_RETENTION_ENGINE' "$ROOT/modules/maintenance/maintenance_actions.sh" \
+    && grep -q 'SYSMAINT_RETENTION_ENGINE' "$ROOT/modules/maintenance/maintenance_audit.sh"; then
+    pass "Dual retention is wired into all report writers, audit, and clean-reports"
+else
+    fail "Dual retention is not wired into every required report path"
+fi
+
+if grep -q 'txt|csv' "$ROOT/lib/report_retention.py" \
+    && grep -q 'would-remove' "$ROOT/lib/report_retention.py" \
+    && ! grep -q 'find .* -delete' "$ROOT/modules/maintenance/maintenance_actions.sh"; then
+    pass "Retention uses strict paired names and has no unsafe find -delete"
+else
+    fail "Retention selection or deletion safety is broken"
+fi
+
+if grep -q 'sysmaint_prune_reports' "$ROOT/lib/common.sh" \
+    && grep -q 'SYSMAINT_REPORTS_DIR' "$ROOT/lib/common.sh" \
+    && grep -q 'SYSMAINT_REPORTS_DIR' "$ROOT/modules/overview/overview.sh" \
+    && grep -q 'SYSMAINT_REPORTS_DIR' "$ROOT/modules/diagnostics/diagnostics.sh" \
+    && grep -q 'SYSMAINT_REPORTS_DIR' "$ROOT/modules/storage/duplicate_scan.py"; then
+    pass "All report writers honor the sandboxable report directory"
+else
+    fail "A report writer ignores SYSMAINT_REPORTS_DIR"
+fi
+
+if grep -q 'sysmaint_notify_report' "$ROOT/lib/common.sh" \
+    && grep -q 'sysmaint_notify_report' "$ROOT/modules/overview/overview.sh" \
+    && grep -q 'notify_duplicates' "$ROOT/modules/storage/duplicate_scan.py" \
+    && grep -q 'SYSMAINT_OVERVIEW_MODE' "$ROOT/lib/common.sh"; then
+    pass "Notifications are wired with overview-mode suppression"
+else
+    fail "Notification wiring or overview suppression is incomplete"
+fi
+
+if grep -q 'notify)' "$ROOT/modules/timers/report_timers.sh" \
+    && grep -q 'set-notify' "$ROOT/lib/timer_engine.py" \
+    && grep -q 'Environment=SYSMAINT_TIMER_NOTIFY=1' "$ROOT/modules/timers/report_timers.sh" \
+    && grep -q 'notify_dropin' "$ROOT/modules/timers/report_timers.sh"; then
+    pass "Timer notify updates settings and reconciles systemd drop-ins"
+else
+    fail "Timer notification toggle or drop-in handling is missing"
+fi
+
+if grep -q 'command_exists "$notify_bin"' "$ROOT/lib/common.sh" \
+    && grep -q 'shutil.which' "$ROOT/lib/notify_engine.py" \
+    && grep -q 'DBUS_SESSION_BUS_ADDRESS' "$ROOT/lib/common.sh"; then
+    pass "notify-send and session checks are guarded"
+else
+    fail "notify-send is not guarded by command and session checks"
+fi
+
+missing_notify_flags=""
+for module in health/health_check.sh boot/boot_audit.sh network/network_audit.sh storage/storage_audit.sh hardware/hardware_audit.sh security/security_audit.sh packages/package_audit.sh maintenance/maintenance_audit.sh; do
+    grep -q -- '--notify)' "$ROOT/modules/$module" || missing_notify_flags+="$module "
+done
+if [[ -z "$missing_notify_flags" ]] \
+    && grep -q -- '--notify' "$ROOT/modules/overview/overview.sh" \
+    && grep -q -- '--notify' "$ROOT/modules/storage/duplicate_scan.py" \
+    && grep -q -- '--full|--quiet|--notify' "$ROOT/sysmaint"; then
+    pass "All timed report commands accept --notify"
+else
+    fail "Missing --notify support: $missing_notify_flags"
+fi
+
+if ! grep -q '/home/jw' "$ROOT/lib/report_retention.py" "$ROOT/lib/notify_engine.py" \
+    "$ROOT/modules/timers/report_timers.sh"; then
+    pass "New retention and notification code contains no host-specific paths"
+else
+    fail "New retention or notification code contains /home/jw"
+fi
+
 # Final results.
 printf '\n%s\n' "============================================================"
 printf 'PASSED: %d\n' "$PASS"

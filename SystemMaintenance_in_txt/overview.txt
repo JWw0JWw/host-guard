@@ -20,7 +20,7 @@ if [[ -f "$SYSMAINT_CONFIG" ]]; then
     source "$SYSMAINT_CONFIG"
 fi
 
-REPORT_DIR="$SYSMAINT_ROOT/reports"
+REPORT_DIR="$SYSMAINT_REPORTS_DIR"
 mkdir -p "$REPORT_DIR"
 
 # ------------------------------------------------------------
@@ -167,9 +167,13 @@ generate_overview() {
             "sysmaint overview --full"
     fi
 
+    sysmaint_notify_report "overview" "$shared_findings" "$report_file"
+
     rm -f -- "$shared_findings" "$body_file"
     unset SYSMAINT_SHARED_FINDINGS_FILE
     log_write "INFO" "Generated overview report: $report_file"
+
+    sysmaint_prune_reports "overview"
 
     # Opt-in Level 1 automation: never modify disk unless explicitly enabled.
     if [[ "${AUTO_CLEAN_EXPIRED_REPORTS:-false}" == "true" ]]; then
@@ -196,6 +200,9 @@ for argument in "$@"; do
         --quiet)
             overview_detail="quiet"
             ;;
+        --notify)
+            SYSMAINT_NOTIFY_REQUESTED=1
+            ;;
         run|diff)
             overview_subcommand="$argument"
             ;;
@@ -204,7 +211,7 @@ for argument in "$@"; do
             ;;
         *)
             error "Unknown overview subcommand: $argument"
-            info "Usage: sysmaint overview [run|diff] [--full|--quiet]"
+            info "Usage: sysmaint overview [run|diff] [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -220,6 +227,6 @@ case "${overview_subcommand:-run}" in
         compare_reports
         ;;
     help)
-        info "Usage: sysmaint overview [run|diff] [--full|--quiet]"
+        info "Usage: sysmaint overview [run|diff] [--full|--quiet] [--notify]"
         ;;
 esac

@@ -33,13 +33,16 @@ while (( $# > 0 )); do
         --quiet)
             SYSMAINT_TERMINAL_DETAIL="quiet"
             ;;
+        --notify)
+            SYSMAINT_NOTIFY_REQUESTED=1
+            ;;
         help|-h|--help)
-            info "Usage: sysmaint network [--full|--quiet]"
+            info "Usage: sysmaint network [--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected network arguments: $*"
-            info "Usage: sysmaint network [--full|--quiet]"
+            info "Usage: sysmaint network [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac

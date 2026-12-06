@@ -17,7 +17,7 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SYSMAINT_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
+SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
 if [[ -f "$SYSMAINT_CONFIG" ]]; then
     source "$SYSMAINT_CONFIG"
 fi
@@ -43,6 +43,7 @@ Usage:
     sysmaint timer disable <report>
     sysmaint timer interval <report> <interval|default>
     sysmaint timer reset <report>
+    sysmaint timer notify <on|off|status>
     sysmaint timer help
 
 Reports:
@@ -52,7 +53,14 @@ Reports:
 Timers are unprivileged systemd user units in
 ~/.config/systemd/user/sysmaint-report-<report>.{service,timer}.
 Scheduled runs execute with --quiet and save their full report
-under reports/ exactly like a manual run.
+    under reports/ exactly like a manual run.
+
+Notifications:
+    `timer notify on|off` updates TIMER_NOTIFY_ENABLED and writes
+    or removes a systemd drop-in for existing timer services, so
+    notifications can be toggled without regenerating units.
+    Scheduled runs notify only while enabled; a manual run can
+    request one notification with --notify.
 
 Intervals:
     hourly, daily, weekly, monthly, or a systemd OnCalendar
@@ -74,7 +82,7 @@ HELP
 
 usage_error() {
     error "$1"
-    info "Usage: sysmaint timer (status|enable|disable|interval|reset|help) [report]"
+    info "Usage: sysmaint timer (status|enable|disable|interval|reset|notify|help) [report]"
     exit 2
 }
 
@@ -104,6 +112,76 @@ service_unit_path() {
 
 timer_unit_path() {
     printf '%s/sysmaint-report-%s.timer\n' "$TIMER_UNIT_DIR" "$1"
+}
+
+notify_dropin_dir() {
+    printf '%s.d\n' "$(service_unit_path "$1")"
+}
+
+notify_dropin_path() {
+    printf '%s/notify.conf\n' "$(notify_dropin_dir "$1")"
+}
+
+write_notify_dropin() {
+    local report="$1" directory
+
+    directory=$(notify_dropin_dir "$report")
+    mkdir -p "$directory" || {
+        error "Unable to create notification drop-in directory: $directory"
+        return 1
+    }
+
+    if ! printf '[Service]\nEnvironment=SYSMAINT_TIMER_NOTIFY=1\n' \
+        > "$directory/notify.conf"; then
+        error "Unable to write notification drop-in: $directory/notify.conf"
+        return 1
+    fi
+}
+
+remove_notify_dropin() {
+    local report="$1" directory
+
+    directory=$(notify_dropin_dir "$report")
+    rm -f -- "$directory/notify.conf"
+    rmdir -- "$directory" 2>/dev/null || true
+}
+
+notify_dropin_count() {
+    local service report count=0
+
+    for service in "$TIMER_UNIT_DIR"/sysmaint-report-*.service; do
+        [[ -e "$service" ]] || continue
+        report=$(basename "$service" .service)
+        report=${report#sysmaint-report-}
+        if [[ -f "$(notify_dropin_path "$report")" ]]; then
+            ((count += 1))
+        fi
+    done
+
+    printf '%s\n' "$count"
+}
+
+reconcile_notify_dropins() {
+    local enabled="$1" service report changed=0
+
+    for service in "$TIMER_UNIT_DIR"/sysmaint-report-*.service; do
+        [[ -e "$service" ]] || continue
+        report=$(basename "$service" .service)
+        report=${report#sysmaint-report-}
+
+        if [[ "$enabled" == "true" ]]; then
+            write_notify_dropin "$report" || return 1
+        else
+            remove_notify_dropin "$report"
+        fi
+        changed=1
+    done
+
+    if (( changed == 1 )); then
+        run_systemctl daemon-reload
+    fi
+
+    return 0
 }
 
 configured_interval() {
@@ -241,6 +319,16 @@ enable_report_timer() {
     local report="$1" interval calendar
 
     if timer_is_enabled "$report"; then
+        # Keep an already-enabled timer in sync with the current preference.
+        if [[ "${TIMER_NOTIFY_ENABLED:-false}" == "true" ]]; then
+            if [[ ! -f "$(notify_dropin_path "$report")" ]]; then
+                write_notify_dropin "$report" || exit 1
+                run_systemctl daemon-reload
+            fi
+        elif [[ -f "$(notify_dropin_path "$report")" ]]; then
+            remove_notify_dropin "$report"
+            run_systemctl daemon-reload
+        fi
         notice "Timer already enabled: sysmaint-report-${report}.timer"
         return 0
     fi
@@ -259,6 +347,12 @@ enable_report_timer() {
 
     write_service_unit "$report"
     write_timer_unit "$report" "$calendar"
+
+    if [[ "${TIMER_NOTIFY_ENABLED:-false}" == "true" ]]; then
+        write_notify_dropin "$report" || exit 1
+    else
+        remove_notify_dropin "$report"
+    fi
 
     run_systemctl daemon-reload
     run_systemctl enable --now "sysmaint-report-${report}.timer"
@@ -322,12 +416,75 @@ reset_report_timer() {
         fi
     done
 
+    if [[ -f "$(notify_dropin_path "$report")" ]]; then
+        remove_notify_dropin "$report"
+        removed=1
+    else
+        remove_notify_dropin "$report"
+    fi
+
     if (( removed == 1 )); then
         run_systemctl daemon-reload
         success "Removed timer units for ${report} reports"
     else
         notice "No timer units to reset for ${report} reports"
     fi
+}
+
+notify_status() {
+    local enabled="${TIMER_NOTIFY_ENABLED:-false}"
+    local count
+
+    count=$(notify_dropin_count)
+
+    section "SYSMAINT SCHEDULED REPORT NOTIFICATIONS"
+    info "Setting      : $enabled ($SYSMAINT_CONFIG)"
+    if command_exists notify-send; then
+        info "notify-send  : $(command -v notify-send)"
+    else
+        info "notify-send  : unavailable"
+    fi
+    if [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" || -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]]; then
+        info "Session      : available"
+    else
+        info "Session      : unavailable (headless/SSH; notifications are skipped)"
+    fi
+    info "Timer drop-ins: $count"
+
+    if [[ "$enabled" != "true" ]] && (( count > 0 )); then
+        warning "Notification drop-ins remain while the setting is off; run 'sysmaint timer notify off'."
+    fi
+}
+
+notify_timer_toggle() {
+    local value="$1" enabled
+
+    case "$value" in
+        on)
+            enabled="true"
+            ;;
+        off)
+            enabled="false"
+            ;;
+        status)
+            notify_status
+            return 0
+            ;;
+        *)
+            usage_error "Usage: sysmaint timer notify <on|off|status>"
+            ;;
+    esac
+
+    if ! python3 "$TIMER_ENGINE" set-notify \
+        --settings "$SYSMAINT_CONFIG" "$value" >/dev/null; then
+        error "Unable to update TIMER_NOTIFY_ENABLED in $SYSMAINT_CONFIG"
+        exit 1
+    fi
+    TIMER_NOTIFY_ENABLED="$enabled"
+
+    reconcile_notify_dropins "$enabled" || exit 1
+
+    success "Desktop notifications for scheduled reports: $enabled"
 }
 
 report_status() {
@@ -414,6 +571,10 @@ case "$action" in
         (( $# == 1 )) || usage_error "Usage: sysmaint timer reset <report>"
         require_report "$1"
         reset_report_timer "$1"
+        ;;
+    notify)
+        (( $# == 1 )) || usage_error "Usage: sysmaint timer notify <on|off|status>"
+        notify_timer_toggle "$1"
         ;;
     help|-h|--help)
         show_help

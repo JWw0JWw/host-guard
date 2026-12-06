@@ -500,25 +500,25 @@
     "SYSMAINT_EXPIRED_REPORTS_NONE": {
       "category": "maintenance",
       "default_severity": "PASS",
-      "title": "All SysMaint reports are within retention policy",
-      "significance": "No historical report files exceed the configured retention days.",
+      "title": "All SysMaint reports are within age and per-type count retention",
+      "significance": "No report files exceed REPORT_RETENTION_DAYS or their MAX_REPORTS_* cap.",
       "diagnostics": []
     },
     "SYSMAINT_EXPIRED_REPORTS": {
       "category": "maintenance",
       "default_severity": "NOTICE",
-      "title": "Historical SysMaint reports exceed retention policy",
-      "significance": "Old report files can be pruned to keep ~/SystemMaintenance/reports tidy.",
+      "title": "Historical SysMaint reports exceed age or per-type count retention",
+      "significance": "Reports can be pruned by age (REPORT_RETENTION_DAYS) or by their per-type MAX_REPORTS_* cap.",
       "diagnostics": [
-        "find \"$HOME/SystemMaintenance/reports\" -maxdepth 1 -type f -mtime +30"
+        "python3 \"$HOME/SystemMaintenance/lib/report_retention.py\" count --reports-dir \"${SYSMAINT_REPORTS_DIR:-$HOME/SystemMaintenance/reports}\" --all --days \"${REPORT_RETENTION_DAYS:-30}\" --settings \"${SYSMAINT_SETTINGS_FILE:-$HOME/SystemMaintenance/config/settings.conf}\""
       ],
       "remediation": {
         "level": 1,
         "command": "sysmaint maintenance clean-reports",
-        "description": "Remove SysMaint reports older than configured retention",
+        "description": "Apply age and per-type count report retention",
         "requires_confirm": false,
         "dry_run": null,
-        "verify": "find \"$HOME/SystemMaintenance/reports\" -maxdepth 1 -type f \\( -name '*.txt' -o -name '*.csv' \\) -mtime +\"${REPORT_RETENTION_DAYS:-30}\" | wc -l"
+        "verify": "python3 \"$HOME/SystemMaintenance/lib/report_retention.py\" count --reports-dir \"${SYSMAINT_REPORTS_DIR:-$HOME/SystemMaintenance/reports}\" --all --days \"${REPORT_RETENTION_DAYS:-30}\" --settings \"${SYSMAINT_SETTINGS_FILE:-$HOME/SystemMaintenance/config/settings.conf}\""
       }
     },
     "SYSMAINT_CPU_LOAD_OK": {

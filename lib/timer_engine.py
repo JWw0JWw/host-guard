@@ -8,9 +8,13 @@
 # user units for scheduled reports. Writes to stdout only.
 # ============================================================
 
+import os
+import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPORTS = (
@@ -150,10 +154,70 @@ def render_timer(report: str, oncalendar: str) -> str:
     )
 
 
+def set_notify(settings_path: str, value: str) -> int:
+    normalized = value.lower()
+    if normalized not in ("on", "off"):
+        print("ERROR: notify value must be 'on' or 'off'", file=sys.stderr)
+        return 2
+
+    path = Path(settings_path)
+    if not path.is_file():
+        print(f"ERROR: settings file not found: {path}", file=sys.stderr)
+        return 1
+
+    enabled = "true" if normalized == "on" else "false"
+
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    except OSError as exc:
+        print(f"ERROR: unable to read {path}: {exc}", file=sys.stderr)
+        return 1
+
+    pattern = re.compile(r"^TIMER_NOTIFY_ENABLED=.*$")
+    replaced = False
+    for index, line in enumerate(lines):
+        if pattern.match(line.rstrip("\r\n")):
+            ending = "\n" if line.endswith("\n") else ""
+            lines[index] = f"TIMER_NOTIFY_ENABLED={enabled}{ending}"
+            replaced = True
+            break
+
+    if not replaced:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        lines.append(f"TIMER_NOTIFY_ENABLED={enabled}\n")
+
+    temporary = None
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+        descriptor, temporary = tempfile.mkstemp(
+            prefix=f".{path.name}.",
+            dir=str(path.parent),
+        )
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write("".join(lines))
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+        temporary = None
+    except OSError as exc:
+        print(f"ERROR: unable to update {path}: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if temporary:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+    print(enabled)
+    return 0
+
+
 def usage() -> int:
     print(
         "Usage: timer_engine.py (default-interval REPORT | to-oncalendar VALUE | "
-        "render-service REPORT ROOT HOME | render-timer REPORT ONCALENDAR)",
+        "render-service REPORT ROOT HOME | render-timer REPORT ONCALENDAR | "
+        "set-notify --settings PATH on|off)",
         file=sys.stderr,
     )
     return 2
@@ -203,6 +267,11 @@ def main() -> int:
                 end="",
             )
             return 0
+
+        if command == "set-notify":
+            if len(args) != 3 or args[0] != "--settings":
+                return usage()
+            return set_notify(args[1], args[2])
 
     except IntervalError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

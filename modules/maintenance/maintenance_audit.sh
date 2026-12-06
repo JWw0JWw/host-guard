@@ -15,7 +15,7 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SYSMAINT_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
+SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
 if [[ -f "$SYSMAINT_CONFIG" ]]; then
     source "$SYSMAINT_CONFIG"
 fi
@@ -35,6 +35,9 @@ while (( $# > 0 )); do
         --quiet)
             SYSMAINT_TERMINAL_DETAIL="quiet"
             ;;
+        --notify)
+            SYSMAINT_NOTIFY_REQUESTED=1
+            ;;
         help|-h|--help)
             cat <<'HELP'
 SYSMAINT MAINTENANCE AUDIT
@@ -44,6 +47,7 @@ Usage:
     sysmaint maintenance audit
     sysmaint maintenance audit --full
     sysmaint maintenance audit --quiet
+    sysmaint maintenance audit --notify
 
 Read-only audit of reclaimable space and pending updates.
 HELP
@@ -51,7 +55,7 @@ HELP
             ;;
         *)
             error "Unexpected maintenance audit arguments: $*"
-            info "Usage: sysmaint maintenance [audit] [--full|--quiet]"
+            info "Usage: sysmaint maintenance [audit] [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -201,28 +205,36 @@ check_stale_temp_files() {
 # ------------------------------------------------------------
 
 check_expired_reports() {
-    section "SysMaint Report Retention (> ${REPORT_RETENTION_DAYS} days)"
+    section "SysMaint Report Retention (age ${REPORT_RETENTION_DAYS}d + per-type caps)"
 
-    local report_dir="$SYSMAINT_ROOT/reports"
+    local report_dir="${SYSMAINT_REPORTS_DIR:-$SYSMAINT_ROOT/reports}"
     if [[ ! -d "$report_dir" ]]; then
         info "Reports directory not created yet."
         return
     fi
 
-    local expired_count
-    expired_count=$(find "$report_dir" -maxdepth 1 -type f \
-        \( -name '*.txt' -o -name '*.csv' \) \
-        -mtime "+${REPORT_RETENTION_DAYS}" 2>/dev/null | wc -l)
+    local expired_count="0"
+    if [[ -f "$SYSMAINT_RETENTION_ENGINE" ]] && command_exists python3; then
+        expired_count=$(python3 "$SYSMAINT_RETENTION_ENGINE" count \
+            --reports-dir "$report_dir" \
+            --all \
+            --days "$REPORT_RETENTION_DAYS" \
+            --settings "$SYSMAINT_CONFIG" 2>/dev/null || printf '0')
+    fi
+
+    if [[ ! "$expired_count" =~ ^[0-9]+$ ]]; then
+        expired_count="0"
+    fi
 
     if (( expired_count > 0 )); then
-        notice "Found ${expired_count} report file(s) older than ${REPORT_RETENTION_DAYS} days."
+        notice "Found ${expired_count} report file(s) beyond age or per-type count retention."
         record_finding "NOTICE" "SYSMAINT_EXPIRED_REPORTS" \
-            "Found ${expired_count} historical report(s) older than ${REPORT_RETENTION_DAYS} days" \
-            "Directory: $report_dir" ""
+            "Found ${expired_count} historical report(s) beyond age or per-type count retention" \
+            "Directory: $report_dir; Age: ${REPORT_RETENTION_DAYS} days" ""
     else
-        success "All SysMaint reports are within retention policy."
+        success "All SysMaint reports are within age and per-type count retention."
         record_finding "PASS" "SYSMAINT_EXPIRED_REPORTS_NONE" \
-            "All SysMaint reports are within retention policy" "" ""
+            "All SysMaint reports are within age and per-type count retention" "" ""
     fi
 }
 

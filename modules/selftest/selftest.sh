@@ -15,6 +15,14 @@ SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SYSMAINT_ROOT/lib/common.sh"
 
+# Keep every report/notification artifact in a sandbox. Automatic retention
+# runs during module tests and must never prune the user's live reports.
+SYSMAINT_REPORTS_DIR=$(mktemp -d "/tmp/sysmaint_selftest_reports.XXXXXX")
+SYSMAINT_NOTIFY_STATE_DIR=$(mktemp -d "/tmp/sysmaint_selftest_notify.XXXXXX")
+SYSMAINT_LOG_FILE="$SYSMAINT_NOTIFY_STATE_DIR/sysmaint.log"
+export SYSMAINT_REPORTS_DIR SYSMAINT_NOTIFY_STATE_DIR
+trap 'rm -rf -- "$SYSMAINT_REPORTS_DIR" "$SYSMAINT_NOTIFY_STATE_DIR"' EXIT
+
 PASS_COUNT=0
 FAIL_COUNT=0
 
@@ -496,10 +504,12 @@ test_maintenance_remediation_loop() {
     verify_cmd=$(python3 "$SYSMAINT_FINDINGS_ENGINE" get-remediation \
         SYSMAINT_EXPIRED_REPORTS --catalog "$SYSMAINT_CATALOG_FILE" |
         awk -F'\t' '$1 == "verify" {print $2}')
-    if [[ "$verify_cmd" == *"*.txt"* \
-        && "$verify_cmd" == *"*.csv"* \
-        && "$verify_cmd" == *'${REPORT_RETENTION_DAYS:-30}'* ]]; then
-        record_pass "Expired-report verify filters report extensions and uses configured retention"
+    if [[ "$verify_cmd" == *"report_retention.py"* \
+        && "$verify_cmd" == *" count "* \
+        && "$verify_cmd" == *"--all"* \
+        && "$verify_cmd" == *'${REPORT_RETENTION_DAYS:-30}'* \
+        && "$verify_cmd" == *'${SYSMAINT_SETTINGS_FILE:-'* ]]; then
+        record_pass "Expired-report verify uses the dual-retention engine"
     else
         record_fail "Expired-report verify does not match deletion semantics: $verify_cmd"
     fi
@@ -667,7 +677,8 @@ PY
     printf 'hidden duplicates\n' > "$workdir/Documents/secret.txt"
 
     output=$(
-        SYSMAINT_ROOT="$reports" python3 "$engine" \
+        SYSMAINT_ROOT="$reports" SYSMAINT_REPORTS_DIR="$reports/reports" \
+            python3 "$engine" \
             --scan-dir "$workdir" --min-size-mib 0 2>&1
     )
     status=$?
@@ -688,7 +699,8 @@ PY
         find "$workdir" -type f -not -path "$reports/*" | wc -l || true
     )
     clean_output=$(
-        SYSMAINT_ROOT="$reports" python3 "$engine" \
+        SYSMAINT_ROOT="$reports" SYSMAINT_REPORTS_DIR="$reports/reports" \
+            python3 "$engine" \
             --scan-dir "$workdir" --min-size-mib 0 --clean \
             < /dev/null 2>&1
     )
@@ -980,7 +992,7 @@ test_cli_argument_contract() {
 test_report_terminal_digest() {
     section "16. Report Capture & Compact Terminal Digest"
 
-    local reports_dir="$SYSMAINT_ROOT/reports"
+    local reports_dir="$SYSMAINT_REPORTS_DIR"
     local security_script="$SYSMAINT_ROOT/modules/security/security_audit.sh"
     local maintenance_script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh"
     local engine="$SYSMAINT_FINDINGS_ENGINE"
@@ -1405,7 +1417,7 @@ test_phase9_hardware_thermal() {
         record_fail "SMART check may prompt for a sudo password"
     fi
 
-    local reports_dir="$SYSMAINT_ROOT/reports"
+    local reports_dir="$SYSMAINT_REPORTS_DIR"
     local guard_before guard_after guard_findings guard_output
 
     guard_before=$(find "$reports_dir" -maxdepth 1 -name 'hardware_*.txt' | wc -l)
@@ -1438,7 +1450,7 @@ test_phase9_hardware_thermal() {
         record_fail "hardware CLI argument contract is broken"
     fi
 
-    local report_dir="$SYSMAINT_ROOT/reports"
+    local report_dir="$SYSMAINT_REPORTS_DIR"
     local quiet_output quiet_lines report_file
 
     quiet_output=$(bash "$hardware_script" --quiet 2>&1)
@@ -1461,7 +1473,7 @@ test_phase9_hardware_thermal() {
 test_report_capture_parity() {
     section "18. Standalone Report Capture Parity"
 
-    local reports_dir="$SYSMAINT_ROOT/reports"
+    local reports_dir="$SYSMAINT_REPORTS_DIR"
     local entry name script marker title
     local before after status output report_file line_count
     local sandbox_home=""
@@ -1798,6 +1810,443 @@ test_report_timers() {
 }
 
 # ------------------------------------------------------------
+# 20. Dual report retention
+# ------------------------------------------------------------
+
+test_report_retention() {
+    section "20. Dual Report Retention"
+
+    local engine="$SYSMAINT_ROOT/lib/report_retention.py"
+    local sandbox reports settings output status count
+    local before_count after_count auto clean clean_status
+    local saved_reports saved_settings
+
+    sandbox=$(mktemp -d "/tmp/sysmaint_retention.XXXXXX")
+    reports="$sandbox/reports"
+    settings="$sandbox/settings.conf"
+    mkdir -p "$reports"
+
+    cat > "$settings" <<'EOF'
+REPORT_RETENTION_DAYS=30
+MAX_REPORTS_OVERVIEW=2
+MAX_REPORTS_HEALTH=1
+MAX_REPORTS_DUPLICATES=1
+EOF
+
+    touch "$reports/overview_20260101_000000_000000000.txt"
+    touch "$reports/overview_20260101_000000_000000000.csv"
+    touch "$reports/overview_20260102_000000_000000000.txt"
+    touch "$reports/overview_20260103_000000_000000000.txt"
+    touch "$reports/overview_20260104_000000_000000000.txt"
+    touch "$reports/overview_notes.txt"
+    touch "$reports/health_20260101_000000.txt"
+    touch "$reports/health_20260102_000000.txt"
+    touch "$reports/duplicates_20260101_000000_000000.txt"
+    touch "$reports/duplicates_20260101_000000_000000.csv"
+    touch "$reports/duplicates_20260102_000000_000000.txt"
+    touch "$reports/diagnostics_20260101_000000.txt"
+
+    output=$(python3 "$engine" select --reports-dir "$reports" --all \
+        --settings "$settings" 2>&1)
+    status=$?
+    count=$(printf '%s\n' "$output" | grep -c . || true)
+
+    if (( status == 0 )) && (( count == 6 )) \
+        && grep -q 'overview_20260101_.*\.csv' <<< "$output" \
+        && grep -q 'overview_20260101_.*\.txt' <<< "$output" \
+        && grep -q 'overview_20260102_' <<< "$output" \
+        && ! grep -q 'overview_20260103_' <<< "$output" \
+        && ! grep -q 'overview_notes.txt' <<< "$output" \
+        && grep -q 'health_20260101_' <<< "$output" \
+        && ! grep -q 'health_20260102_' <<< "$output" \
+        && grep -q 'duplicates_20260101_.*\.csv' <<< "$output" \
+        && ! grep -q 'duplicates_20260102_' <<< "$output" \
+        && ! grep -q 'diagnostics_' <<< "$output"; then
+        record_pass "retention caps remove only the oldest paired reports per type"
+    else
+        record_fail "retention selection is incorrect: $output"
+    fi
+
+    output=$(python3 "$engine" select --reports-dir "$reports" \
+        --type overview --max overview=0 --days 30 --settings "$settings" 2>&1)
+    if [[ -z "$output" ]]; then
+        record_pass "MAX_REPORTS_* = 0 disables count pruning"
+    else
+        record_fail "MAX_REPORTS_* = 0 still selected reports: $output"
+    fi
+
+    touch -d '40 days ago' "$reports/overview_20260103_000000_000000000.txt"
+    touch "$reports/overview_20260103_000000_000000000.csv"
+    touch -d '40 days ago' "$reports/overview_20260103_000000_000000000.csv"
+    output=$(python3 "$engine" select --reports-dir "$reports" \
+        --type overview --max overview=99 --days 30 --settings "$settings" 2>&1)
+    if [[ "$output" == *"overview_20260103_000000_000000000.txt"* \
+        && "$output" == *"overview_20260103_000000_000000000.csv"* ]]; then
+        record_pass "age retention pairs .txt and .csv together"
+    else
+        record_fail "age retention did not select the paired files: $output"
+    fi
+
+    before_count=$(find "$reports" -type f | wc -l)
+    output=$(python3 "$engine" prune --reports-dir "$reports" \
+        --type duplicates --settings "$settings" --dry-run 2>&1)
+    after_count=$(find "$reports" -type f | wc -l)
+    if (( before_count == after_count )) && [[ "$output" == *"would-remove"* ]]; then
+        record_pass "retention dry-run previews without deleting"
+    else
+        record_fail "retention dry-run changed files or printed no preview"
+    fi
+
+    python3 "$engine" prune --reports-dir "$reports" \
+        --type duplicates --settings "$settings" >/dev/null 2>&1
+    output=$(python3 "$engine" prune --reports-dir "$reports" \
+        --type duplicates --settings "$settings" 2>&1)
+    if [[ ! -e "$reports/duplicates_20260101_000000_000000.txt" ]] \
+        && [[ ! -e "$reports/duplicates_20260101_000000_000000.csv" ]] \
+        && [[ "$output" != *$'removed '* ]]; then
+        record_pass "retention prune is paired and idempotent"
+    else
+        record_fail "retention prune left paired files or was not idempotent: $output"
+    fi
+
+    auto="$sandbox/auto"
+    mkdir -p "$auto/reports"
+    cp "$settings" "$auto/settings.conf"
+    touch "$auto/reports/health_20260101_000000.txt"
+    touch "$auto/reports/health_20260102_000000.txt"
+    touch "$auto/reports/boot_20260101_000000.txt"
+
+    saved_reports="$SYSMAINT_REPORTS_DIR"
+    saved_settings="$SYSMAINT_SETTINGS_FILE"
+    SYSMAINT_REPORTS_DIR="$auto/reports"
+    SYSMAINT_SETTINGS_FILE="$auto/settings.conf"
+    sysmaint_prune_reports health >/dev/null 2>&1
+    SYSMAINT_REPORTS_DIR="$saved_reports"
+    SYSMAINT_SETTINGS_FILE="$saved_settings"
+
+    if [[ ! -e "$auto/reports/health_20260101_000000.txt" ]] \
+        && [[ -e "$auto/reports/health_20260102_000000.txt" ]] \
+        && [[ -e "$auto/reports/boot_20260101_000000.txt" ]]; then
+        record_pass "automatic pruning honors report dir and settings overrides"
+    else
+        record_fail "automatic pruning used the wrong report dir or settings"
+    fi
+
+    zero="$sandbox/zero"
+    zero_current="health_$(date '+%Y%m%d_%H%M%S').txt"
+    mkdir -p "$zero/reports"
+    cat > "$zero/settings.conf" <<'EOF'
+REPORT_RETENTION_DAYS=0
+MAX_REPORTS_HEALTH=30
+EOF
+
+    touch -d '40 days ago' "$zero/reports/health_20250101_000000.txt"
+    touch "$zero/reports/$zero_current"
+
+    saved_reports="$SYSMAINT_REPORTS_DIR"
+    saved_settings="$SYSMAINT_SETTINGS_FILE"
+    SYSMAINT_REPORTS_DIR="$zero/reports"
+    SYSMAINT_SETTINGS_FILE="$zero/settings.conf"
+    sysmaint_prune_reports health >/dev/null 2>&1
+    SYSMAINT_REPORTS_DIR="$saved_reports"
+    SYSMAINT_SETTINGS_FILE="$saved_settings"
+
+    if [[ ! -e "$zero/reports/health_20250101_000000.txt" ]] \
+        && [[ -e "$zero/reports/$zero_current" ]]; then
+        record_pass "zero-day retention prunes older days but keeps today's report"
+    else
+        record_fail "zero-day retention removed the current report or kept an old one"
+    fi
+
+    clean="$sandbox/clean"
+    mkdir -p "$clean/reports"
+    cat > "$clean/settings.conf" <<'EOF'
+REPORT_RETENTION_DAYS=30
+MAX_REPORTS_OVERVIEW=12
+MAX_REPORTS_HEALTH=1
+MAX_REPORTS_DUPLICATES=1
+EOF
+
+    touch "$clean/reports/overview_20251201_000000.txt"
+    touch "$clean/reports/overview_20251201_000000.csv"
+    touch -d '40 days ago' "$clean/reports/overview_20251201_000000.txt"
+    touch -d '40 days ago' "$clean/reports/overview_20251201_000000.csv"
+    touch "$clean/reports/health_20251201_000000.txt"
+    touch "$clean/reports/health_20251202_000000.txt"
+    touch "$clean/reports/duplicates_20251201_000000_000000.txt"
+    touch "$clean/reports/duplicates_20251201_000000_000000.csv"
+    touch "$clean/reports/duplicates_20251202_000000_000000.txt"
+    touch "$clean/reports/notes.txt"
+
+    clean_status=0
+    SYSMAINT_REPORTS_DIR="$clean/reports" \
+        SYSMAINT_SETTINGS_FILE="$clean/settings.conf" \
+        bash "$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" \
+        clean-reports --auto > "$sandbox/clean.out" 2>&1 || clean_status=$?
+
+    if (( clean_status == 0 )) \
+        && [[ ! -e "$clean/reports/overview_20251201_000000.txt" ]] \
+        && [[ ! -e "$clean/reports/overview_20251201_000000.csv" ]] \
+        && [[ ! -e "$clean/reports/health_20251201_000000.txt" ]] \
+        && [[ ! -e "$clean/reports/duplicates_20251201_000000_000000.txt" ]] \
+        && [[ ! -e "$clean/reports/duplicates_20251201_000000_000000.csv" ]] \
+        && [[ -e "$clean/reports/health_20251202_000000.txt" ]] \
+        && [[ -e "$clean/reports/duplicates_20251202_000000_000000.txt" ]] \
+        && [[ -e "$clean/reports/notes.txt" ]]; then
+        record_pass "clean-reports applies age and count caps without touching non-reports"
+    else
+        record_fail "clean-reports sandbox failed (exit $clean_status): $(tail -n 4 "$sandbox/clean.out")"
+    fi
+
+    rm -rf -- "$sandbox"
+}
+
+# ------------------------------------------------------------
+# 21. Desktop notifications
+# ------------------------------------------------------------
+
+test_report_notifications() {
+    section "21. Desktop Notifications"
+
+    local engine="$SYSMAINT_ROOT/lib/notify_engine.py"
+    local timers="$SYSMAINT_ROOT/modules/timers/report_timers.sh"
+    local sandbox findings out status state_dir units settings
+    local before_hash after_hash saved_display saved_wayland saved_dbus
+    local saved_log="${SYSMAINT_LOG_FILE}"
+
+    sandbox=$(mktemp -d "/tmp/sysmaint_notify.XXXXXX")
+    state_dir="$sandbox/state"
+    findings="$sandbox/findings.tsv"
+
+    add_finding() {
+        local file="$1" severity="$2" finding_id="$3" message="$4"
+        printf '2026-12-06 12:00:00\thealth\t%s\t%s\t%s\t\tUNIT=test.service\n' \
+            "$severity" "$finding_id" "$message" >> "$file"
+    }
+
+    : > "$findings"
+    add_finding "$findings" WARN SYSMAINT_TEST_WARN "Root filesystem is nearly full"
+
+    out=$(python3 "$engine" report --type health --findings "$findings" \
+        --report "$sandbox/reports/health_1.txt" \
+        --catalog "$SYSMAINT_CATALOG_FILE" --state-dir "$state_dir" \
+        --deliver yes --dry-run 2>&1)
+    if [[ "$out" == *"TITLE=SysMaint Health — REVIEW"* \
+        && "$out" == *"URGENCY=normal"* \
+        && "$out" == *"First report — baseline established."* \
+        && "$out" == *"New concerns (1)"* ]]; then
+        record_pass "first notification establishes a baseline with new concerns"
+    else
+        record_fail "first notification payload is incorrect: $out"
+    fi
+
+    out=$(python3 "$engine" report --type health --findings "$findings" \
+        --report "$sandbox/reports/health_2.txt" \
+        --catalog "$SYSMAINT_CATALOG_FILE" --state-dir "$state_dir" \
+        --deliver yes --dry-run 2>&1)
+    if [[ "$out" == *"No new concerns."* ]]; then
+        record_pass "recurring findings do not notify twice"
+    else
+        record_fail "recurring finding was reported as new: $out"
+    fi
+
+    add_finding "$findings" CRITICAL SYSMAINT_TEST_CRITICAL "Root filesystem is critically full"
+    out=$(python3 "$engine" report --type health --findings "$findings" \
+        --report "$sandbox/reports/health_3.txt" \
+        --catalog "$SYSMAINT_CATALOG_FILE" --state-dir "$state_dir" \
+        --deliver yes --dry-run 2>&1)
+    if [[ "$out" == *"TITLE=SysMaint Health — CRITICAL"* \
+        && "$out" == *"URGENCY=critical"* \
+        && "$out" == *"[CRITICAL] (health) Root filesystem is critically full"* ]]; then
+        record_pass "new critical finding maps to critical urgency"
+    else
+        record_fail "new critical notification payload is incorrect: $out"
+    fi
+
+    : > "$findings"
+    add_finding "$findings" NOTICE SYSMAINT_TEST_NOTICE "A recurring notice"
+    rm -rf -- "$sandbox/state_no"
+    out=$(python3 "$engine" report --type health --findings "$findings" \
+        --report "$sandbox/reports/health_4.txt" \
+        --catalog "$SYSMAINT_CATALOG_FILE" --state-dir "$sandbox/state_no" \
+        --deliver no 2>&1)
+    if [[ -f "$sandbox/state_no/health.json" ]] && [[ -z "$out" ]]; then
+        record_pass "notification state records without delivery"
+    else
+        record_fail "notification state was not recorded with delivery off"
+    fi
+
+    local helper_findings helper_report helper_state helper_log
+    helper_findings="$sandbox/helper_findings.tsv"
+    helper_report="$sandbox/reports/helper.txt"
+    helper_state="$sandbox/helper_state"
+    helper_log="$sandbox/helper.log"
+    : > "$helper_findings"
+    add_finding "$helper_findings" WARN SYSMAINT_TEST_HELPER "A helper warning"
+    : > "$helper_log"
+
+    SYSMAINT_NOTIFY_STATE_DIR="$helper_state"
+    SYSMAINT_LOG_FILE="$helper_log"
+    SYSMAINT_NOTIFY_DRY_RUN=1
+    SYSMAINT_NOTIFY_REQUESTED=0
+    SYSMAINT_TIMER_NOTIFY=0
+    sysmaint_notify_report health "$helper_findings" "$helper_report"
+    if [[ -f "$helper_state/health.json" ]] && [[ ! -s "$helper_log" ]]; then
+        record_pass "manual runs record state without notifying when disabled"
+    else
+        record_fail "disabled notifications still delivered or recorded nothing"
+    fi
+
+    SYSMAINT_NOTIFY_REQUESTED=1
+    sysmaint_notify_report health "$helper_findings" "$helper_report"
+    if grep -q 'TITLE=SysMaint Health' "$helper_log"; then
+        record_pass "--notify requests a notification even when disabled"
+    else
+        record_fail "--notify did not produce a notification payload"
+    fi
+
+    SYSMAINT_NOTIFY_REQUESTED=0
+    SYSMAINT_TIMER_NOTIFY=1
+    sysmaint_notify_report health "$helper_findings" "$helper_report"
+    if grep -q 'TITLE=SysMaint Health' "$helper_log"; then
+        record_pass "scheduled drop-in notifications are delivered when enabled"
+    else
+        record_fail "scheduled notification gating failed"
+    fi
+
+    saved_display="${DISPLAY:-}"
+    saved_wayland="${WAYLAND_DISPLAY:-}"
+    saved_dbus="${DBUS_SESSION_BUS_ADDRESS:-}"
+    unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
+    SYSMAINT_NOTIFY_DRY_RUN=0
+    SYSMAINT_NOTIFY_REQUESTED=1
+    SYSMAINT_TIMER_NOTIFY=0
+    SYSMAINT_NOTIFY_SEND="$(command -v true)"
+    SYSMAINT_LOG_FILE="$sandbox/session.log"
+    : > "$SYSMAINT_LOG_FILE"
+    status=0
+    sysmaint_notify_report health "$helper_findings" "$helper_report" || status=$?
+    if (( status == 0 )) && grep -q 'no graphical/D-Bus session' "$SYSMAINT_LOG_FILE"; then
+        record_pass "headless notification degrades to INFO and exits 0"
+    else
+        record_fail "headless notification did not degrade cleanly"
+    fi
+    export DISPLAY="$saved_display"
+    export WAYLAND_DISPLAY="$saved_wayland"
+    export DBUS_SESSION_BUS_ADDRESS="$saved_dbus"
+
+    SYSMAINT_OVERVIEW_MODE=1
+    SYSMAINT_NOTIFY_DRY_RUN=1
+    SYSMAINT_NOTIFY_REQUESTED=1
+    SYSMAINT_TIMER_NOTIFY=0
+    SYSMAINT_NOTIFY_STATE_DIR="$sandbox/overview_state"
+    sysmaint_notify_report health "$helper_findings" "$helper_report"
+    if [[ ! -e "$sandbox/overview_state/health.json" ]]; then
+        record_pass "overview mode suppresses per-module notifications"
+    else
+        record_fail "overview mode recorded a per-module notification"
+    fi
+    unset SYSMAINT_OVERVIEW_MODE
+    SYSMAINT_NOTIFY_REQUESTED=0
+
+    units="$sandbox/units"
+    settings="$sandbox/settings.conf"
+    mkdir -p "$units"
+    cp "$SYSMAINT_ROOT/config/settings.conf" "$settings"
+    printf '[Service]\nExecStart=/usr/bin/true\n' \
+        > "$units/sysmaint-report-health.service"
+    before_hash=$(sha256sum "$units/sysmaint-report-health.service" | cut -d' ' -f1)
+
+    status=0
+    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
+        SYSMAINT_SETTINGS_FILE="$settings" \
+        bash "$timers" notify on >/dev/null 2>&1 || status=$?
+    after_hash=$(sha256sum "$units/sysmaint-report-health.service" | cut -d' ' -f1)
+    if (( status == 0 )) \
+        && grep -q '^TIMER_NOTIFY_ENABLED=true' "$settings" \
+        && [[ -f "$units/sysmaint-report-health.service.d/notify.conf" ]] \
+        && [[ "$before_hash" == "$after_hash" ]]; then
+        record_pass "timer notify on adds a drop-in without regenerating units"
+    else
+        record_fail "timer notify on did not reconcile the drop-in safely"
+    fi
+
+    status=0
+    out=$(SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
+        SYSMAINT_SETTINGS_FILE="$settings" \
+        bash "$timers" notify status 2>&1) || status=$?
+    if (( status == 0 )) && [[ "$out" == *"Timer drop-ins: 1"* ]]; then
+        record_pass "timer notify status reports setting and drop-in coverage"
+    else
+        record_fail "timer notify status is incomplete: $out"
+    fi
+
+    status=0
+    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
+        SYSMAINT_SETTINGS_FILE="$settings" \
+        bash "$timers" notify off >/dev/null 2>&1 || status=$?
+    if (( status == 0 )) \
+        && grep -q '^TIMER_NOTIFY_ENABLED=false' "$settings" \
+        && [[ ! -e "$units/sysmaint-report-health.service.d/notify.conf" ]]; then
+        record_pass "timer notify off removes the drop-in"
+    else
+        record_fail "timer notify off did not remove the drop-in"
+    fi
+
+    status=0
+    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
+        SYSMAINT_SETTINGS_FILE="$settings" \
+        bash "$timers" notify maybe >/dev/null 2>&1 || status=$?
+    if (( status == 2 )); then
+        record_pass "timer notify rejects invalid values with exit 2"
+    else
+        record_fail "timer notify invalid value exited $status"
+    fi
+
+    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
+        SYSMAINT_SETTINGS_FILE="$settings" \
+        bash "$timers" notify on >/dev/null 2>&1
+    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
+        SYSMAINT_SETTINGS_FILE="$settings" \
+        bash "$timers" enable health >/dev/null 2>&1
+    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
+        SYSMAINT_SETTINGS_FILE="$settings" \
+        bash "$timers" reset health >/dev/null 2>&1
+    if [[ ! -e "$units/sysmaint-report-health.service.d/notify.conf" ]]; then
+        record_pass "timer enable/reset reconcile the notification drop-in"
+    else
+        record_fail "timer reset left the notification drop-in behind"
+    fi
+
+    rm -rf -- "$sandbox/state_dup"
+    out=$(python3 "$engine" duplicates --report "$sandbox/reports/duplicates_1.txt" \
+        --groups 2 --files 5 --recoverable 1024 \
+        --signature "abc:1024" --signature "def:2048" \
+        --state-dir "$sandbox/state_dup" --deliver yes --dry-run 2>&1)
+    if [[ "$out" == *"TITLE=SysMaint Duplicate Scan — REVIEW"* \
+        && "$out" == *"Groups 2"* \
+        && "$out" == *"New duplicate groups: 2"* \
+        && "$out" == *"URGENCY=normal"* ]]; then
+        record_pass "duplicate notifications summarize new groups"
+    else
+        record_fail "duplicate notification payload is incorrect: $out"
+    fi
+
+    out=$(python3 "$engine" duplicates --report "$sandbox/reports/duplicates_2.txt" \
+        --groups 2 --files 5 --recoverable 1024 \
+        --signature "abc:1024" --signature "def:2048" \
+        --state-dir "$sandbox/state_dup" --deliver yes --dry-run 2>&1)
+    if [[ "$out" == *"No new duplicate groups."* ]]; then
+        record_pass "recurring duplicate groups do not notify twice"
+    else
+        record_fail "duplicate notification repeated old groups: $out"
+    fi
+
+    rm -rf -- "$sandbox"
+    SYSMAINT_LOG_FILE="$saved_log"
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
 
@@ -1821,6 +2270,8 @@ test_report_terminal_digest
 test_phase9_hardware_thermal
 test_report_capture_parity
 test_report_timers
+test_report_retention
+test_report_notifications
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"
