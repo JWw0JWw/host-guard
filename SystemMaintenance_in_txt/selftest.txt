@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Toolkit Self-Test & Integrity Verification
 # File: modules/selftest/selftest.sh
-# Version: 0.5.0
+# Version: 0.7.0
 # Verifies syntax, catalog integrity, and findings engine logic
 # ============================================================
 

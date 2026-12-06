@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Duplicate File Scanner
 # File: modules/storage/duplicate_scan.py
-# Version: 0.5.0
+# Version: 0.7.0
 #
 # Duplicate detection using file size and SHA-256, classified into
 # cleanup tiers. Scanning stays read-only; --clean adds an explicit,

@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Master System Overview Report
 # File: modules/overview/overview.sh
-# Version: 0.5.0
+# Version: 0.7.0
 # Runs all read-only audits and builds a unified findings report
 # ============================================================
 

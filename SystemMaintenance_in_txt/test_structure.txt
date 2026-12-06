@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Structural Test Suite
 # File: tests/test_structure.sh
-# Version: 0.5.0
+# Version: 0.7.0
 # ============================================================
 
 set -o nounset
@@ -78,7 +78,7 @@ check_action() {
     fi
 }
 
-printf '\nSYSMAINT STRUCTURAL TESTS v0.5.0\n'
+printf '\nSYSMAINT STRUCTURAL TESTS v0.7.0\n'
 printf '%s\n' "============================================================"
 
 # Required files.
@@ -131,6 +131,15 @@ if awk '/^[[:space:]]*test\)/,/;;/' "$ROOT/sysmaint" | grep -q 'modules/selftest
     pass "sysmaint test aliases selftest"
 else
     fail "sysmaint test does not alias selftest"
+fi
+
+# Version output must match the current release.
+version_output=$(bash "$ROOT/sysmaint" --version 2>/dev/null || true)
+
+if [[ "$version_output" == "Sysmaint version 0.7.0" ]]; then
+    pass "sysmaint --version reports 0.7.0"
+else
+    fail "sysmaint --version does not report 0.7.0"
 fi
 
 # Maintenance action registration.

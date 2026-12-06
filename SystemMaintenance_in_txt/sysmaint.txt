@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Linux System Maintenance Toolkit
 # Main command interface
-# Version: 0.5.0
+# Version: 0.7.0
 # ============================================================
 
 set -o nounset
@@ -34,7 +34,7 @@ else
     warning "Configuration file missing."
 fi
 
-SYSMAINT_VERSION="0.5.0"
+SYSMAINT_VERSION="0.7.0"
 
 # ------------------------------------------------------------
 # Help

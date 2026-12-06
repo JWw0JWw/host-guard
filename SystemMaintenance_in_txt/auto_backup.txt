@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Automated External SSD Backup Runner
 # File: modules/backup/auto_backup.sh
-# Version: 0.5.0
+# Version: 0.7.0
 # ============================================================
 
 set -o nounset

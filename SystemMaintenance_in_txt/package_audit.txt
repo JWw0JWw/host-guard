@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Package Inventory & Database Audit Module
 # File: modules/packages/package_audit.sh
-# Version: 0.5.0
+# Version: 0.7.0
 # Read-only package manager health and inventory audit
 # ============================================================
 

@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Plain-Text Mirror & Repository Tree Sync
 # File: scripts/sync_txt_mirror.sh
-# Version: 0.5.0
+# Version: 0.7.0
 # Mirrors every tracked shell, Python, JSON, config and markdown
 # file (plus the sysmaint entrypoint) into
 # SystemMaintenance_in_txt/ as .txt files, prunes stale mirrors,

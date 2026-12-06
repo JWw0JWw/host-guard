@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Maintenance Actions
 # File: modules/maintenance/maintenance_actions.sh
-# Version: 0.5.0
+# Version: 0.7.0
 #
 # Catalog-driven remediation with a Detect -> Resolve -> Verify loop.
 # Remediation tiers, previews, confirmations and verification commands

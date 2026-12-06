@@ -3,7 +3,7 @@
 # ============================================================
 # SYSMAINT - Security Baseline Audit Module
 # File: modules/security/security_audit.sh
-# Version: 0.5.0
+# Version: 0.7.0
 # Read-only host security posture baseline checks
 # ============================================================
 
