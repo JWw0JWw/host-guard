@@ -1064,6 +1064,142 @@
         "dry_run": null,
         "verify": "find /etc /usr/local/bin /usr/local/sbin -xdev -maxdepth 3 -perm -0002 ! -type l -print"
       }
+    },
+    "SYSMAINT_THERMAL_OK": {
+      "category": "hardware",
+      "default_severity": "PASS",
+      "title": "CPU/package temperatures are within normal range",
+      "significance": "Sustained high temperatures can shorten CPU lifespan, trigger thermal throttling, and destabilise the system.",
+      "diagnostics": [
+        "sensors",
+        "grep -H . /sys/class/thermal/thermal_zone*/temp",
+        "sysmaint hardware"
+      ]
+    },
+    "SYSMAINT_THERMAL_HIGH": {
+      "category": "hardware",
+      "default_severity": "WARN",
+      "title": "CPU/package temperature exceeds the warning threshold",
+      "significance": "A temperature at or above the warning threshold usually points to blocked airflow, dust buildup, a failing fan, or a sustained heavy load.",
+      "diagnostics": [
+        "sensors",
+        "sensors | grep -E 'temp|Package|Core'",
+        "grep -H . /sys/class/thermal/thermal_zone*/temp",
+        "sysmaint hardware"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Check that fans spin and vents are unobstructed, remove dust, confirm ambient temperature is reasonable, and re-run the audit after the load drops. Never disable thermal protection or raise the thresholds just to hide the warning.",
+        "description": "Manual cooling and airflow inspection",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "sensors"
+      }
+    },
+    "SYSMAINT_THERMAL_CRITICAL": {
+      "category": "hardware",
+      "default_severity": "CRITICAL",
+      "title": "CPU/package temperature reaches the critical threshold",
+      "significance": "At the critical threshold the CPU may throttle or shut itself down; sustained readings risk instability and hardware damage.",
+      "diagnostics": [
+        "sensors",
+        "sensors -j",
+        "grep -H . /sys/class/thermal/thermal_zone*/temp",
+        "sysmaint hardware"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Stop non-essential workloads and let the system cool, verify every fan is spinning, and inspect for a failed cooler or blocked intake before continuing. Do not disable thermal protection or raise the threshold to suppress the finding.",
+        "description": "Manual overheating response",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "sensors"
+      }
+    },
+    "SYSMAINT_THERMAL_UNAVAILABLE": {
+      "category": "hardware",
+      "default_severity": "INFO",
+      "title": "Thermal monitoring data is unavailable",
+      "significance": "Without readable temperature sensors or a usable current-boot kernel log the toolkit cannot detect overheating or throttling; install lm-sensors or unlock journal access and run the audit again.",
+      "diagnostics": [
+        "command -v sensors",
+        "ls /sys/class/thermal/",
+        "grep -H . /sys/class/thermal/thermal_zone*/type",
+        "sysmaint hardware"
+      ]
+    },
+    "SYSMAINT_THERMAL_THROTTLE_NONE": {
+      "category": "hardware",
+      "default_severity": "PASS",
+      "title": "No CPU/package thermal throttling this boot",
+      "significance": "Without throttling signatures in the current boot kernel log the CPU has not had to slow itself under thermal pressure.",
+      "diagnostics": [
+        "journalctl -k -b -q --no-pager | grep -Ei 'thermal.*throttl|package temperature above threshold|cpu clock throttled'",
+        "sysmaint hardware"
+      ]
+    },
+    "SYSMAINT_THERMAL_THROTTLE": {
+      "category": "hardware",
+      "default_severity": "WARN",
+      "title": "CPU/package thermal throttling detected in the current boot",
+      "significance": "Thermal throttling slows the CPU to protect it; repeated events point to inadequate cooling or a sustained thermal load.",
+      "diagnostics": [
+        "journalctl -k -b -q --no-pager | grep -Ei 'thermal.*throttl|package temperature above threshold|cpu clock throttled'",
+        "sensors",
+        "sysmaint hardware"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Inspect fans, heatsink contact, and vents, remove dust, and confirm the workload is appropriate for the machine. Do not disable thermal throttling or raise trip points; throttling protects the CPU from damage.",
+        "description": "Manual thermal throttling review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "journalctl -k -b -q --no-pager | grep -Ei 'thermal.*throttl|package temperature above threshold|cpu clock throttled'"
+      }
+    },
+    "SYSMAINT_SMART_HEALTH_OK": {
+      "category": "hardware",
+      "default_severity": "PASS",
+      "title": "Drive SMART health self-assessment passed",
+      "significance": "The drive firmware reports healthy SMART status, so no immediate replacement is indicated.",
+      "diagnostics": [
+        "sudo smartctl -H /dev/sda",
+        "smartctl -H /dev/nvme0n1",
+        "lsblk -d -o NAME,TYPE,MODEL",
+        "sysmaint hardware"
+      ]
+    },
+    "SYSMAINT_SMART_HEALTH_FAIL": {
+      "category": "hardware",
+      "default_severity": "CRITICAL",
+      "title": "Drive SMART health self-assessment failed",
+      "significance": "A failing SMART health status means the drive itself predicts imminent failure; copy irreplaceable data off it before anything else.",
+      "diagnostics": [
+        "sudo smartctl -H /dev/sda",
+        "sudo smartctl -a /dev/sda",
+        "lsblk -d -o NAME,TYPE,MODEL",
+        "sysmaint hardware"
+      ],
+      "remediation": {
+        "level": 4,
+        "guidance": "Back up irreplaceable data now and replace the drive rather than trusting it with new writes. Never attempt a firmware update or partition change as a first response to a failing SMART status.",
+        "description": "Manual drive replacement review",
+        "requires_confirm": true,
+        "dry_run": null,
+        "verify": "sudo smartctl -H /dev/sda"
+      }
+    },
+    "SYSMAINT_SMART_UNAVAILABLE": {
+      "category": "hardware",
+      "default_severity": "INFO",
+      "title": "Drive SMART health is unavailable",
+      "significance": "SMART health needs root privileges or smartmontools support; without it a failing drive can go unnoticed until it fails outright.",
+      "diagnostics": [
+        "command -v smartctl",
+        "lsblk -d -o NAME,TYPE,MODEL",
+        "sudo smartctl -H /dev/sda",
+        "sysmaint hardware"
+      ]
     }
   }
 }

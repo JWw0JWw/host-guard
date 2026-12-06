@@ -16,6 +16,7 @@
 │   ├── drift_engine.txt
 │   ├── duplicate_scan.txt
 │   ├── findings_engine.txt
+│   ├── hardware_audit.txt
 │   ├── health_check.txt
 │   ├── investigate.txt
 │   ├── maintenance_actions.txt
@@ -51,6 +52,8 @@
 │   │   └── boot_audit.sh
 │   ├── diagnostics/
 │   │   └── diagnostics.sh
+│   ├── hardware/
+│   │   └── hardware_audit.sh
 │   ├── health/
 │   │   └── health_check.sh
 │   ├── investigate/
@@ -79,4 +82,4 @@
 └── tests/
     └── test_structure.sh
 
-23 directories, 56 files
+24 directories, 58 files

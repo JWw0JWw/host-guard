@@ -126,6 +126,7 @@ generate_overview() {
         run_module_section "SECURITY BASELINE" "$SYSMAINT_ROOT/modules/security/security_audit.sh"
         run_module_section "PACKAGE AUDIT" "$SYSMAINT_ROOT/modules/packages/package_audit.sh"
         run_module_section "MAINTENANCE AUDIT" "$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh"
+        run_module_section "HARDWARE & THERMAL" "$SYSMAINT_ROOT/modules/hardware/hardware_audit.sh"
         printf '\n============================================================\n'
         printf '  MODULE: BASELINE & TREND ANALYSIS\n'
         printf '============================================================\n'

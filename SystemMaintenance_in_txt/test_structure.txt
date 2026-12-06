@@ -97,6 +97,7 @@ check_file "$ROOT/modules/storage/duplicate_scan.py"
 check_file "$ROOT/modules/diagnostics/diagnostics.sh"
 check_file "$ROOT/modules/packages/package_audit.sh"
 check_file "$ROOT/modules/security/security_audit.sh"
+check_file "$ROOT/modules/hardware/hardware_audit.sh"
 check_file "$ROOT/modules/backup/backup.sh"
 check_file "$ROOT/modules/backup/auto_backup.sh"
 check_file "$ROOT/modules/maintenance/maintenance_audit.sh"
@@ -121,7 +122,7 @@ while IFS= read -r py_file; do
 done < <(find "$ROOT" -maxdepth 3 -name '*.py' -type f | sort)
 
 # Main command registration.
-for command in test selftest health boot network storage duplicates backup security packages diagnostics maintenance overview trends investigate changes log; do
+for command in test selftest health boot network storage hardware duplicates backup security packages diagnostics maintenance overview trends investigate changes log; do
     check_command "$command"
 done
 
@@ -342,7 +343,11 @@ for finding in SYSMAINT_KERNEL_MEMORY_PRESSURE SYSMAINT_KERNEL_STORAGE_ERRORS \
     SYSMAINT_SECURITY_GROUPS_BASELINE SYSMAINT_SECURITY_GROUPS_OK \
     SYSMAINT_SECURITY_GROUP_DRIFT     SYSMAINT_SECURITY_CONFIG_BASELINE \
     SYSMAINT_SECURITY_CONFIG_OK SYSMAINT_SECURITY_CONFIG_DRIFT \
-    SYSMAINT_SECURITY_WORLD_WRITABLE_OK SYSMAINT_SECURITY_WORLD_WRITABLE; do
+    SYSMAINT_SECURITY_WORLD_WRITABLE_OK SYSMAINT_SECURITY_WORLD_WRITABLE \
+    SYSMAINT_THERMAL_OK SYSMAINT_THERMAL_HIGH SYSMAINT_THERMAL_CRITICAL \
+    SYSMAINT_THERMAL_UNAVAILABLE SYSMAINT_THERMAL_THROTTLE_NONE \
+    SYSMAINT_THERMAL_THROTTLE SYSMAINT_SMART_HEALTH_OK \
+    SYSMAINT_SMART_HEALTH_FAIL SYSMAINT_SMART_UNAVAILABLE; do
     if grep -q "\"$finding\"" "$ROOT/config/diagnostic_catalog.json"; then
         pass "Catalog registers $finding"
     else
@@ -403,6 +408,85 @@ else
     fail "Storage audit misses the duplicate tier breakdown"
 fi
 
+if grep -q '^TEMP_WARN_C=80$' "$ROOT/config/settings.conf" \
+    && grep -q '^TEMP_CRIT_C=95$' "$ROOT/config/settings.conf" \
+    && grep -q 'TEMP_WARN_C' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q 'TEMP_CRIT_C' "$ROOT/modules/hardware/hardware_audit.sh"; then
+    pass "Thermal thresholds are configurable and used by hardware audit"
+else
+    fail "Thermal thresholds are not wired through settings"
+fi
+
+if grep -q 'command_exists sensors' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q 'thermal_zone_readings' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q '/sys/class/thermal' "$ROOT/modules/hardware/hardware_audit.sh"; then
+    pass "Hardware audit reads sensors with a sysfs thermal fallback"
+else
+    fail "Hardware audit misses the sensors or sysfs fallback"
+fi
+
+if grep -q 'journalctl -k -b' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q 'cpu clock throttled' "$ROOT/modules/hardware/hardware_audit.sh"; then
+    pass "Hardware audit scans the current boot for thermal throttling"
+else
+    fail "Hardware audit misses the current-boot throttling scan"
+fi
+
+if grep -q 'smartctl -H' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q -- 'sudo -n smartctl' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && ! grep -qE '^[[:space:]]*sudo smartctl' "$ROOT/modules/hardware/hardware_audit.sh"; then
+    pass "SMART health check only escalates non-interactively"
+else
+    fail "SMART health check may prompt for a sudo password"
+fi
+
+if grep -q 'SYSMAINT_SMART_UNAVAILABLE' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q 'Permission denied' "$ROOT/modules/hardware/hardware_audit.sh"; then
+    pass "SMART permission failures are reported as unavailable"
+else
+    fail "SMART permission failures are not handled"
+fi
+
+if grep -q 'journal_has_entries' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q 'SYSMAINT_THERMAL_UNAVAILABLE' \
+        "$ROOT/modules/hardware/hardware_audit.sh"; then
+    pass "Failed or empty kernel logs are INFO, not a false no-throttling PASS"
+else
+    fail "Failed kernel logs can still report a false PASS"
+fi
+
+if grep -q 'lsblk -dn' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q 'disk_device_paths' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q 'zram' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q '/sys/block/' "$ROOT/modules/hardware/hardware_audit.sh"; then
+    pass "Hardware audit enumerates only whole physical disks"
+else
+    fail "Hardware audit disk enumeration is incomplete or too broad"
+fi
+
+if grep -q 'record_finding "PASS" "SYSMAINT_SMART_HEALTH_OK"' \
+        "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -q 'record_finding "INFO" "SYSMAINT_SMART_UNAVAILABLE"' \
+        "$ROOT/modules/hardware/hardware_audit.sh"; then
+    pass "Each drive records its own SMART PASS/INFO finding"
+else
+    fail "Mixed SMART states can hide one drive behind another"
+fi
+
+if grep -q 'modules/hardware/hardware_audit.sh' \
+    "$ROOT/modules/overview/overview.sh"; then
+    pass "Overview runs the hardware and thermal audit"
+else
+    fail "Overview does not run the hardware audit"
+fi
+
+if grep -q '^init_findings "hardware"$' "$ROOT/modules/hardware/hardware_audit.sh" \
+    && grep -qE '^[[:space:]]*finalize_findings$' "$ROOT/modules/hardware/hardware_audit.sh"; then
+    pass "Hardware audit uses the unified findings lifecycle"
+else
+    fail "Hardware audit lacks the findings lifecycle"
+fi
+
 # Plain-text mirror and repository tree synchronization.
 check_file "$ROOT/scripts/sync_txt_mirror.sh"
 check_executable "$ROOT/scripts/sync_txt_mirror.sh"
@@ -435,6 +519,7 @@ for script in "$ROOT/modules/health/health_check.sh" \
               "$ROOT/modules/security/security_audit.sh" \
               "$ROOT/modules/storage/storage_audit.sh" \
               "$ROOT/modules/boot/boot_audit.sh" \
+              "$ROOT/modules/hardware/hardware_audit.sh" \
               "$ROOT/modules/maintenance/maintenance_audit.sh"; do
     if bash "$script" --unexpected >/dev/null 2>&1; then
         fail "$(basename "$script") accepted an unexpected argument"
@@ -464,6 +549,7 @@ fi
 # pipefail parity for the remaining scripts.
 for script in "$ROOT/modules/investigate/investigate.sh" \
               "$ROOT/modules/overview/overview.sh" \
+              "$ROOT/modules/hardware/hardware_audit.sh" \
               "$ROOT/modules/backup/backup.sh" \
               "$ROOT/modules/maintenance/maintenance_actions.sh" \
               "$ROOT/modules/backup/auto_backup.sh" \

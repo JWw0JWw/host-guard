@@ -415,8 +415,9 @@ test_module_wiring() {
     fi
 
     local module script
-    for module in diagnostics health boot network security packages maintenance overview \
-        investigate maintenance_actions backup auto_backup sync_txt_mirror entrypoint selftest; do
+    for module in diagnostics health boot network security packages maintenance hardware \
+        overview investigate maintenance_actions backup auto_backup sync_txt_mirror \
+        entrypoint selftest; do
         case "$module" in
             diagnostics) script="$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh" ;;
             health) script="$SYSMAINT_ROOT/modules/health/health_check.sh" ;;
@@ -425,6 +426,7 @@ test_module_wiring() {
             security) script="$SYSMAINT_ROOT/modules/security/security_audit.sh" ;;
             packages) script="$SYSMAINT_ROOT/modules/packages/package_audit.sh" ;;
             maintenance) script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh" ;;
+            hardware) script="$SYSMAINT_ROOT/modules/hardware/hardware_audit.sh" ;;
             investigate) script="$SYSMAINT_ROOT/modules/investigate/investigate.sh" ;;
             maintenance_actions) script="$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" ;;
             backup) script="$SYSMAINT_ROOT/modules/backup/backup.sh" ;;
@@ -1152,6 +1154,307 @@ EOF
 }
 
 # ------------------------------------------------------------
+# 17. Hardware health & thermal audits
+# ------------------------------------------------------------
+
+test_phase9_hardware_thermal() {
+    section "17. Hardware Health & Thermal Audits"
+
+    local hardware_script="$SYSMAINT_ROOT/modules/hardware/hardware_audit.sh"
+    local settings_config="$SYSMAINT_ROOT/config/settings.conf"
+    local overview_script="$SYSMAINT_ROOT/modules/overview/overview.sh"
+
+    if grep -q '^TEMP_WARN_C=80$' "$settings_config" \
+        && grep -q '^TEMP_CRIT_C=95$' "$settings_config" \
+        && grep -q 'TEMP_WARN_C' "$hardware_script" \
+        && grep -q 'TEMP_CRIT_C' "$hardware_script"; then
+        record_pass "Thermal thresholds are configurable and used by hardware audit"
+    else
+        record_fail "Thermal thresholds are not wired through settings"
+    fi
+
+    if grep -q '^init_findings "hardware"$' "$hardware_script" \
+        && grep -qE '^[[:space:]]*finalize_findings$' "$hardware_script"; then
+        record_pass "Hardware audit uses the unified findings lifecycle"
+    else
+        record_fail "Hardware audit lacks the findings lifecycle"
+    fi
+
+    if grep -q 'modules/hardware/hardware_audit.sh' "$overview_script"; then
+        record_pass "Overview runs the hardware audit automatically"
+    else
+        record_fail "Overview does not run the hardware audit"
+    fi
+
+    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+
+         mapfile -t synthetic_readings < <(thermal_sensor_readings \
+             $'coretemp-isa-0000\nPackage id 0:  +63.0°C  (high = +100.0°C, crit = +100.0°C)\nCore 0:        +61.0°C  (high = +100.0°C, crit = +100.0°C)\ntemp1: N/A  (high = +100.0°C, crit = +100.0°C)\ntemp2: N/A(high = +100.0°C, crit = +100.0°C)\ntemp3:        +45.0°C')
+         [[ ${#synthetic_readings[@]} -eq 3 ]] || exit 1
+         [[ "${synthetic_readings[0]}" == "63" ]] || exit 2
+         [[ "${synthetic_readings[1]}" == "61" ]] || exit 3
+         peak=$(printf '%s\n' "${synthetic_readings[@]}" | thermal_peak)
+         [[ "$peak" == "63" ]] || exit 4
+    ) >/dev/null 2>&1; then
+        record_pass "sensors parsing keeps live readings, not the high/crit columns"
+    else
+        record_fail "sensors parsing took a threshold or missed a reading"
+    fi
+
+    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+
+         [[ "$(thermal_severity 62)" == $'PASS\tSYSMAINT_THERMAL_OK\tPeak temperature 62°C is below 80°C' ]] || exit 13
+         [[ "$(thermal_severity "$TEMP_WARN_C")" == $'WARN\tSYSMAINT_THERMAL_HIGH\tPeak temperature is 80°C (warning threshold 80°C)' ]] || exit 14
+         [[ "$(thermal_severity "$TEMP_CRIT_C")" == $'CRITICAL\tSYSMAINT_THERMAL_CRITICAL\tPeak temperature is 95°C (critical threshold 95°C)' ]] || exit 15
+    ) >/dev/null 2>&1; then
+        record_pass "Thermal thresholds map to PASS/WARN/CRITICAL at the boundaries"
+    else
+        record_fail "Thermal threshold severity mapping is wrong"
+    fi
+
+    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+
+         command_exists() { [[ "$1" == "sensors" ]]; }
+         sensors() { printf 'Adapter: ISA adapter\n'; }
+         thermal_zone_readings() { printf '58\n'; }
+         mapfile -t fallback_readings < <(thermal_readings)
+         [[ ${#fallback_readings[@]} -eq 1 ]] || exit 23
+         [[ "${fallback_readings[0]}" == "58" ]] || exit 24
+    ) >/dev/null 2>&1; then
+        record_pass "thermal_readings falls back to sysfs when sensors is silent"
+    else
+        record_fail "thermal_readings does not fall back to sysfs"
+    fi
+
+    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+
+         mapfile -t decimal_readings < <(thermal_sensor_readings \
+             $'Package id 0: +62.5°C  (high = +100.0°C, crit = +100.0°C)\ntemp1 (CPU): +70.0°C\ntemp2: +95.5°C')
+         [[ ${#decimal_readings[@]} -eq 3 ]] || exit 26
+         [[ "${decimal_readings[0]}" == "62" ]] || exit 27
+         [[ "${decimal_readings[1]}" == "70" ]] || exit 28
+         [[ "${decimal_readings[2]}" == "95" ]] || exit 29
+    ) >/dev/null 2>&1; then
+        record_pass "Decimal readings normalize to whole degrees and keep labels"
+    else
+        record_fail "Decimal readings are dropped or misparsed"
+    fi
+
+    local severity_findings
+    severity_findings=$(mktemp "/tmp/sysmaint_hardware_severity.XXXXXX")
+
+    if ( SYSMAINT_SHARED_FINDINGS_FILE="$severity_findings"
+         SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+         init_findings hardware
+         thermal_readings() { printf '90\n'; }
+         check_thermal_sensors
+         thermal_readings() { printf '96\n'; }
+         check_thermal_sensors
+         finalize_findings
+    ) >/dev/null 2>&1 \
+        && grep -q 'SYSMAINT_THERMAL_HIGH' "$severity_findings" \
+        && grep -q 'SYSMAINT_THERMAL_CRITICAL' "$severity_findings"; then
+        record_pass "WARN and CRITICAL peaks record their own findings end-to-end"
+    else
+        record_fail "WARN/CRITICAL branch does not record its finding"
+    fi
+    rm -f -- "$severity_findings"
+
+    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+
+         zone_root=$(mktemp -d "/tmp/sysmaint_thermal.XXXXXX")
+         mkdir -p "$zone_root/thermal_zone0" "$zone_root/thermal_zone1"
+         printf '64000\n' > "$zone_root/thermal_zone0/temp"
+         printf '71000\n' > "$zone_root/thermal_zone1/temp"
+         mapfile -t zone_readings < <(thermal_zone_readings "$zone_root")
+         rm -rf -- "$zone_root"
+
+         [[ ${#zone_readings[@]} -eq 2 ]] || exit 5
+         peak=$(printf '%s\n' "${zone_readings[@]}" | thermal_peak)
+         [[ "$peak" == "71" ]] || exit 6
+    ) >/dev/null 2>&1; then
+        record_pass "sysfs thermal fallback converts millidegrees to degrees"
+    else
+        record_fail "sysfs thermal fallback is broken"
+    fi
+
+    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+
+         journal_has_entries $'-- No entries --\n' && exit 16
+         journal_has_entries $'-- Journal begins at Mon 2026-12-05\n' && exit 17
+         journal_has_entries '' && exit 18
+         journal_has_entries 'kernel: real line' || exit 22
+    ) >/dev/null 2>&1; then
+        record_pass "journal_has_entries rejects hint-only logs and accepts real lines"
+    else
+        record_fail "journal_has_entries misjudges empty or hint-only logs"
+    fi
+
+    local failed_journal_findings
+    failed_journal_findings=$(mktemp "/tmp/sysmaint_hardware_journal.XXXXXX")
+
+    if ( SYSMAINT_SHARED_FINDINGS_FILE="$failed_journal_findings"
+         SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+         init_findings hardware
+         command_exists() { [[ "$1" == "journalctl" ]]; }
+         journalctl() { return 1; }
+         check_thermal_throttling
+         finalize_findings
+    ) >/dev/null 2>&1 \
+        && grep -q 'SYSMAINT_THERMAL_UNAVAILABLE' "$failed_journal_findings" \
+        && ! grep -q 'SYSMAINT_THERMAL_THROTTLE_NONE' "$failed_journal_findings"; then
+        record_pass "A failed kernel-log read is INFO, not a false no-throttling PASS"
+    else
+        record_fail "A failed kernel-log read reports a false PASS or nothing"
+    fi
+    rm -f -- "$failed_journal_findings"
+
+    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+
+         match_count=$(printf '%s\n' \
+             'CPU0: Package temperature above threshold, cpu clock throttled' \
+             'thermal thermal_zone0: throttling' \
+             'usb 1-1: new high-speed USB device' \
+             | thermal_throttle_signatures | wc -l)
+         [[ "$match_count" == "2" ]] || exit 7
+         no_match=$(printf '%s\n' 'usb 1-1: new high-speed USB device' \
+             | thermal_throttle_signatures | wc -l)
+         [[ "$no_match" == "0" ]] || exit 8
+    ) >/dev/null 2>&1; then
+        record_pass "Kernel throttling filter matches only real throttling lines"
+    else
+        record_fail "Kernel throttling filter is too broad or too narrow"
+    fi
+
+    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+
+         passed='SMART overall-health self-assessment test result: PASSED'
+         failed='SMART overall-health self-assessment test result: FAILED!'
+         denied='Smartctl open device: /dev/sda failed: Permission denied'
+         scsi='SMART Health Status: OK'
+
+         [[ "$(smart_health_state "$passed")" == "ok" ]] || exit 9
+         [[ "$(smart_health_state "$failed")" == "fail" ]] || exit 10
+         [[ "$(smart_health_state "$denied")" == "unavailable" ]] || exit 11
+         [[ "$(smart_health_state "$scsi")" == "ok" ]] || exit 12
+    ) >/dev/null 2>&1; then
+        record_pass "SMART health parses pass, fail, and permission-denied output"
+    else
+        record_fail "SMART health parsing misclassifies smartctl output"
+    fi
+
+    local smart_findings
+    smart_findings=$(mktemp "/tmp/sysmaint_hardware_smart.XXXXXX")
+
+    if ( SYSMAINT_SHARED_FINDINGS_FILE="$smart_findings"
+         SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+         init_findings hardware
+         command_exists() { [[ "$1" == "smartctl" ]]; }
+         physical_block_devices() { printf '/dev/sda\n/dev/sdb\n'; }
+         smartctl_health_output() {
+             case "$1" in
+                 /dev/sda) printf 'SMART overall-health self-assessment test result: PASSED\n' ;;
+                 *) printf 'Smartctl open device: %s failed: Permission denied\n' "$1" ;;
+             esac
+         }
+         check_drive_smart
+         finalize_findings
+    ) >/dev/null 2>&1 \
+        && grep -q 'SYSMAINT_SMART_HEALTH_OK' "$smart_findings" \
+        && grep -q 'SYSMAINT_SMART_UNAVAILABLE' "$smart_findings" \
+        && ! grep -q 'SYSMAINT_SMART_HEALTH_FAIL' "$smart_findings"; then
+        record_pass "Mixed SMART states emit both PASS and INFO findings"
+    else
+        record_fail "An unreadable drive is hidden behind a passing or failing one"
+    fi
+    rm -f -- "$smart_findings"
+
+    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+         source "$hardware_script"
+
+         mapfile -t disk_paths < <(printf '%s\n' 'sda disk' 'sda1 part' \
+             'nvme10n1 disk' 'sr0 rom' 'zram0 disk' 'nbd0 disk' \
+             'mmcblk0 disk' 'mmcblk0boot0 disk' 'mmcblk0rpmb disk' \
+             | disk_device_paths)
+         [[ ${#disk_paths[@]} -eq 3 ]] || exit 19
+         [[ "${disk_paths[0]}" == "/dev/sda" ]] || exit 20
+         [[ "${disk_paths[1]}" == "/dev/nvme10n1" ]] || exit 21
+         [[ "${disk_paths[2]}" == "/dev/mmcblk0" ]] || exit 25
+    ) >/dev/null 2>&1; then
+        record_pass "lsblk device mapping keeps whole disks and skips partitions"
+    else
+        record_fail "lsblk device mapping includes partitions or misses disks"
+    fi
+
+    if grep -q -- 'sudo -n smartctl' "$hardware_script" \
+        && ! grep -qE '^[[:space:]]*sudo smartctl' "$hardware_script" \
+        && grep -q 'Permission denied' "$hardware_script"; then
+        record_pass "SMART check only escalates non-interactively"
+    else
+        record_fail "SMART check may prompt for a sudo password"
+    fi
+
+    local reports_dir="$SYSMAINT_ROOT/reports"
+    local guard_before guard_after guard_findings guard_output
+
+    guard_before=$(find "$reports_dir" -maxdepth 1 -name 'hardware_*.txt' | wc -l)
+    guard_findings=$(mktemp "/tmp/sysmaint_hardware_guard.XXXXXX")
+    guard_output=$(SYSMAINT_OVERVIEW_MODE=1 \
+        SYSMAINT_SHARED_FINDINGS_FILE="$guard_findings" \
+        bash "$hardware_script" 2>&1)
+    guard_after=$(find "$reports_dir" -maxdepth 1 -name 'hardware_*.txt' | wc -l)
+
+    if (( guard_after == guard_before )) \
+        && [[ "$guard_output" == *"Thermal Sensors"* ]] \
+        && [[ "$guard_output" == *"Drive SMART Health"* ]]; then
+        record_pass "Overview mode writes no standalone hardware report"
+    else
+        record_fail "Overview mode changed the hardware report contract"
+    fi
+    rm -f -- "$guard_findings"
+
+    local probe_status
+    probe_status() {
+        local status=0
+        "$@" >/dev/null 2>&1 || status=$?
+        printf '%s' "$status"
+    }
+
+    if [[ "$(probe_status bash "$hardware_script" --bogus)" == "2" ]] \
+        && [[ "$(probe_status bash "$hardware_script" --help)" == "0" ]]; then
+        record_pass "hardware rejects unknown flags (2) and help exits 0"
+    else
+        record_fail "hardware CLI argument contract is broken"
+    fi
+
+    local report_dir="$SYSMAINT_ROOT/reports"
+    local quiet_output quiet_lines report_file
+
+    quiet_output=$(bash "$hardware_script" --quiet 2>&1)
+    quiet_lines=$(printf '%s\n' "$quiet_output" | wc -l)
+    report_file=$(ls -1t "$report_dir"/hardware_*.txt 2>/dev/null | head -n 1 || true)
+
+    if [[ "$quiet_lines" == "2" ]] \
+        && [[ -s "$report_file" ]] \
+        && [[ "$quiet_output" == "SYSMAINT HARDWARE & THERMAL AUDIT: "* ]]; then
+        record_pass "hardware --quiet prints two lines and saves the report"
+    else
+        record_fail "hardware --quiet printed $quiet_lines line(s)"
+    fi
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
 
@@ -1172,6 +1475,7 @@ test_noise_filters
 test_txt_mirror_sync
 test_cli_argument_contract
 test_report_terminal_digest
+test_phase9_hardware_thermal
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"
