@@ -1,4 +1,4 @@
-# AGENTS.md — SystemMaintenance (`sysmaint`) Engineering Guide
+# AGENTS.md — HostGuard (`sysmaint`) Engineering Guide
 
 - **Tech Stack:** Bash (`#!/usr/bin/env bash`) and Python 3 (standard library only — zero external `pip` or `.venv` dependencies)
 - **Project Stage:** Pre-Release Polishing, Refinement & Public GitHub Release Preparation (**v0.7.0**)
@@ -20,7 +20,7 @@
 ---
 
 ## 1. Project Identity, Core Philosophy & Release Goals
-`SystemMaintenance` (`sysmaint`, currently **v0.7.0**) is a lightweight, transparent Linux system-health monitoring, diagnostic, and controlled-remediation toolkit targeting Ubuntu/Debian-based systems.
+`HostGuard` (`sysmaint`, currently **v0.7.0**) is a lightweight, transparent Linux system-health monitoring, diagnostic, and controlled-remediation toolkit targeting Ubuntu/Debian-based systems.
 
 The toolkit has completed its core feature roadmap (Phases 1–9), including all 11 report modules (`health`, `boot`, `network`, `storage`, `hardware`, `security`, `packages`, `diagnostics`, `maintenance`, `investigate`, `overview`) with compact terminal digests and toggleable `systemd` user report schedules (`sysmaint timer ...`), and is now in its **v0.7.0 pre-release polishing stage** ahead of **public release on GitHub**. Every change made to this repository must uphold four core principles:
 

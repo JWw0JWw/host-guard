@@ -1,8 +1,7 @@
-# SystemMaintenance (`sysmaint`)
+# HostGuard (`sysmaint`)
 
-`SystemMaintenance` (command name `sysmaint`) is a lightweight, transparent
-Linux system-health, diagnostic, and controlled-remediation toolkit for
-Ubuntu/Debian-based systems. Version **0.7.0**.
+Lightweight, read-first Linux health auditing, baseline drift detection, and
+guarded remediation. Version **0.7.0**.
 
 The project is read-only by default. Routine audits never modify system state,
 never change permissions, and never prompt for a root password. Remediation is a
@@ -35,8 +34,8 @@ separate, explicit action workflow with a preview and confirmation gate.
 ## Installation
 
 ```bash
-git clone https://github.com/your-name/SystemMaintenance.git
-cd SystemMaintenance
+git clone https://github.com/your-name/host-guard.git
+cd host-guard
 ./scripts/install.sh
 ```
 
