@@ -16,7 +16,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
-SYSMAINT_ROOT = Path.home() / "SystemMaintenance"
+# Resolve the checkout beside this file; SYSMAINT_ROOT wins when exported.
+SYSMAINT_ROOT = Path(
+    os.environ.get("SYSMAINT_ROOT") or Path(__file__).resolve().parent.parent
+)
 SNAPSHOT_FILE = SYSMAINT_ROOT / "snapshots" / "baseline_history.json"
 MAX_HISTORY = 50
 

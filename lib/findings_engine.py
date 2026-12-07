@@ -7,6 +7,7 @@
 # ============================================================
 
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -14,7 +15,12 @@ from pathlib import Path
 from typing import Dict, List
 
 
-SYSMAINT_ROOT = Path.home() / "SystemMaintenance"
+# Resolve the checkout beside this file so the catalog is found after a
+# rename, a relocation, or a non-Git source extract. An already-resolved
+# SYSMAINT_ROOT wins, so CLI and child-process callers stay authoritative.
+SYSMAINT_ROOT = Path(
+    os.environ.get("SYSMAINT_ROOT") or Path(__file__).resolve().parent.parent
+)
 DEFAULT_CATALOG_PATH = SYSMAINT_ROOT / "config" / "diagnostic_catalog.json"
 
 SEVERITY_ORDER = {

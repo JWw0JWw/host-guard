@@ -1066,6 +1066,41 @@ else
     fail "Tracked files still contain personal host literals: $personal_hits"
 fi
 
+# Repository paths must resolve from the checkout, never from a fixed
+# home-directory layout: CI clones into a directory named host-guard (or any
+# custom name), where that path does not exist. The literals are split so this
+# guard cannot match itself.
+home_default='$HOME/'"SystemMaintenance"
+python_default='Path.home() / '"\"SystemMaintenance\""
+approved_fallback='${SYSMAINT_ROOT:-$HOME/'"SystemMaintenance}"
+if is_work_tree; then
+    path_hits=$(git -C "$ROOT" grep -I -n -F \
+        -e "$home_default" -e "$python_default" \
+        -- lib modules config tests 2>/dev/null || true)
+else
+    path_hits=$(grep -rnF \
+        --exclude-dir=__pycache__ --exclude=local.conf \
+        -e "$home_default" -e "$python_default" \
+        "$ROOT/lib" "$ROOT/modules" "$ROOT/config" "$ROOT/tests" 2>/dev/null || true)
+    path_hits="${path_hits//"$ROOT/"/}"
+fi
+# An explicit ${SYSMAINT_ROOT:-$HOME/SystemMaintenance} fallback is the
+# approved portable form; only occurrences outside it are hardcoded.
+hardcoded_hits=""
+while IFS= read -r path_line; do
+    [[ -n "$path_line" ]] || continue
+    remaining="${path_line//"$approved_fallback"/}"
+    if [[ "$remaining" == *"$home_default"* || "$remaining" == *"$python_default"* ]]; then
+        hardcoded_hits+="$path_line"$'\n'
+    fi
+done <<< "$path_hits"
+hardcoded_hits="${hardcoded_hits%$'\n'}"
+if [[ -z "$hardcoded_hits" ]]; then
+    pass "No hardcoded home-directory repository defaults remain"
+else
+    fail "Hardcoded home-directory repository defaults remain: $hardcoded_hits"
+fi
+
 # Final results.
 printf '\n%s\n' "============================================================"
 printf 'PASSED: %d\n' "$PASS"

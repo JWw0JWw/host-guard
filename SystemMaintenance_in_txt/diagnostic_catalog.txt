@@ -374,7 +374,7 @@
       "title": "Duplicate file groups recorded in latest scan",
       "significance": "Duplicate files are occupying recoverable space in your home directory.",
       "diagnostics": [
-        "ls -lt \"$HOME/SystemMaintenance/reports/duplicates_\"*.csv | head -n 5"
+        "ls -lt \"${SYSMAINT_ROOT:-$HOME/SystemMaintenance}/reports/duplicates_\"*.csv | head -n 5"
       ]
     },
     "SYSMAINT_APT_CACHE_OK": {
@@ -510,7 +510,7 @@
       "title": "Historical SysMaint reports exceed age or per-type count retention",
       "significance": "Reports can be pruned by age (REPORT_RETENTION_DAYS) or by their per-type MAX_REPORTS_* cap.",
       "diagnostics": [
-        "python3 \"$HOME/SystemMaintenance/lib/report_retention.py\" count --reports-dir \"${SYSMAINT_REPORTS_DIR:-$HOME/SystemMaintenance/reports}\" --all --days \"${REPORT_RETENTION_DAYS:-30}\" --settings \"${SYSMAINT_SETTINGS_FILE:-$HOME/SystemMaintenance/config/settings.conf}\""
+        "python3 \"${SYSMAINT_ROOT:-$HOME/SystemMaintenance}/lib/report_retention.py\" count --reports-dir \"${SYSMAINT_REPORTS_DIR:-${SYSMAINT_ROOT:-$HOME/SystemMaintenance}/reports}\" --all --days \"${REPORT_RETENTION_DAYS:-30}\" --settings \"${SYSMAINT_SETTINGS_FILE:-${SYSMAINT_ROOT:-$HOME/SystemMaintenance}/config/settings.conf}\""
       ],
       "remediation": {
         "level": 1,
@@ -518,7 +518,7 @@
         "description": "Apply age and per-type count report retention",
         "requires_confirm": false,
         "dry_run": null,
-        "verify": "python3 \"$HOME/SystemMaintenance/lib/report_retention.py\" count --reports-dir \"${SYSMAINT_REPORTS_DIR:-$HOME/SystemMaintenance/reports}\" --all --days \"${REPORT_RETENTION_DAYS:-30}\" --settings \"${SYSMAINT_SETTINGS_FILE:-$HOME/SystemMaintenance/config/settings.conf}\""
+        "verify": "python3 \"${SYSMAINT_ROOT:-$HOME/SystemMaintenance}/lib/report_retention.py\" count --reports-dir \"${SYSMAINT_REPORTS_DIR:-${SYSMAINT_ROOT:-$HOME/SystemMaintenance}/reports}\" --all --days \"${REPORT_RETENTION_DAYS:-30}\" --settings \"${SYSMAINT_SETTINGS_FILE:-${SYSMAINT_ROOT:-$HOME/SystemMaintenance}/config/settings.conf}\""
       }
     },
     "SYSMAINT_CPU_LOAD_OK": {
@@ -996,7 +996,7 @@
         "description": "Manual privileged-group review",
         "requires_confirm": true,
         "dry_run": null,
-        "verify": "python3 \"$HOME/SystemMaintenance/lib/drift_engine.py\" security-drift"
+        "verify": "python3 \"${SYSMAINT_ROOT:-$HOME/SystemMaintenance}/lib/drift_engine.py\" security-drift"
       }
     },
     "SYSMAINT_SECURITY_CONFIG_BASELINE": {
@@ -1033,7 +1033,7 @@
         "description": "Manual critical-config review",
         "requires_confirm": true,
         "dry_run": null,
-        "verify": "python3 \"$HOME/SystemMaintenance/lib/drift_engine.py\" security-drift"
+        "verify": "python3 \"${SYSMAINT_ROOT:-$HOME/SystemMaintenance}/lib/drift_engine.py\" security-drift"
       }
     },
     "SYSMAINT_SECURITY_WORLD_WRITABLE_OK": {

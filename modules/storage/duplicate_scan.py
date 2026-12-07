@@ -25,7 +25,7 @@ from pathlib import Path
 # ------------------------------------------------------------
 
 SYSMAINT_ROOT = Path(
-    os.environ.get("SYSMAINT_ROOT", Path.home() / "SystemMaintenance")
+    os.environ.get("SYSMAINT_ROOT") or Path(__file__).resolve().parents[2]
 )
 REPORT_DIR = Path(
     os.environ.get("SYSMAINT_REPORTS_DIR", str(SYSMAINT_ROOT / "reports"))

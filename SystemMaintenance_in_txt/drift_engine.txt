@@ -8,6 +8,7 @@
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -16,7 +17,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
-SYSMAINT_ROOT = Path.home() / "SystemMaintenance"
+# Resolve the checkout beside this file; SYSMAINT_ROOT wins when exported.
+SYSMAINT_ROOT = Path(
+    os.environ.get("SYSMAINT_ROOT") or Path(__file__).resolve().parent.parent
+)
 BASELINE_FILE = SYSMAINT_ROOT / "snapshots" / "software_baseline.json"
 SECURITY_BASELINE_FILE = SYSMAINT_ROOT / "snapshots" / "security_baseline.json"
 
