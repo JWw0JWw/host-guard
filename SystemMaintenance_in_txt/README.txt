@@ -92,6 +92,98 @@ prints a compact digest. Add `--full` for the complete report or `--quiet` for
 counts and the saved path. `--notify` requests a one-time desktop notification
 on a manual run.
 
+## Sample Output
+
+These are real read-outs from an Ubuntu host checked out at `~/host-guard`. The
+home directory is abbreviated and report timestamps change on every run, so your
+counts and finding IDs will differ.
+
+### `sysmaint overview` (Compact Terminal Digest)
+
+```text
+============================================================
+  SYSMAINT OVERVIEW
+============================================================
+Overall Status : HEALTHY (Notices Available)
+Summary Counts : 39 Passed | 2 Info | 1 Notice | 0 Warnings | 0 Critical | 0 Actionable
+Report         : ~/host-guard/reports/overview_20261207_010612_298092327.txt
+
+MODULE ROLL-UP
+  boot               4 passed · 0 notice · 0 warn · 0 critical
+  changes            1 passed · 0 notice · 0 warn · 0 critical
+  diagnostics        1 passed · 0 notice · 0 warn · 0 critical
+  hardware           3 passed · 0 notice · 0 warn · 0 critical
+  health             8 passed · 0 notice · 0 warn · 0 critical
+  maintenance        5 passed · 0 notice · 0 warn · 0 critical
+  network            4 passed · 0 notice · 0 warn · 0 critical
+  packages           1 passed · 0 notice · 0 warn · 0 critical
+  security           8 passed · 0 notice · 0 warn · 0 critical
+  storage            3 passed · 1 notice · 0 warn · 0 critical
+  trends             1 passed · 0 notice · 0 warn · 0 critical
+
+CONCERNS (1)
+[NOTICE] SYSMAINT_DUPLICATE_FILES (storage) Latest duplicate scan lists 29 duplicate file entries
+  → sysmaint investigate SYSMAINT_DUPLICATE_FILES
+
+Full detail: sysmaint overview --full   (report keeps every item)
+```
+
+The digest prints one two-line block per `NOTICE`/`WARN`/`CRITICAL` concern, with
+the exact `investigate` command for that finding ID. `PASS` and `INFO` results
+only appear in the counts and the module roll-up.
+
+### `sysmaint investigate SYSMAINT_APT_CACHE_LARGE` (Catalog Drill-Down & Safety Tier)
+
+```text
+============================================================
+  SYSMAINT - Linux System Maintenance Toolkit
+============================================================
+
+
+--- Catalog Lookup: SYSMAINT_APT_CACHE_LARGE ---
+Category     : maintenance
+Severity     : NOTICE
+Title        : APT package cache exceeds warning threshold
+Significance : Cached .deb installer files can be safely cleared to reclaim disk space.
+
+Recommended Diagnostic Commands:
+  1. du -sh /var/cache/apt/archives
+
+Guided Remediation (Level 2, requires confirmation):
+  Action   : Clear downloaded APT package archives
+  Command  : sysmaint maintenance clean-cache
+  Dry-run  : du -sh /var/cache/apt/archives
+  Verify   : du -sm /var/cache/apt/archives
+```
+
+Every investigation is read-only. The remediation block names its safety level,
+the exact action command, the dry-run preview, and the check that verifies the
+result afterwards. Level 2–3 actions always ask before running; Level 4 findings
+print guidance only.
+
+### `sysmaint timer status` (Automated `systemd` User Schedules)
+
+```text
+--- SYSMAINT SCHEDULED REPORT TIMERS ---
+  Report       State     OnCalendar                 Next run
+  overview     disabled  Mon *-*-* 06:00:00         -
+  health       disabled  *-*-* 06:00:00             -
+  boot         disabled  *-*-* 06:00:00             -
+  network      disabled  *-*-* 06:00:00             -
+  storage      disabled  Mon *-*-* 06:00:00         -
+  security     disabled  *-*-* 06:00:00             -
+  packages     disabled  Mon *-*-* 06:00:00         -
+  maintenance  disabled  *-*-* 06:00:00             -
+  hardware     disabled  Mon *-*-* 06:00:00         -
+  duplicates   disabled  *-*-01 06:00:00            -
+[INFO] Unit directory: ~/.config/systemd/user
+[INFO] Use 'sysmaint timer enable <report>' to schedule a report.
+```
+
+Each row shows the configured default `OnCalendar=`; `timer enable <report>`
+writes and starts the unprivileged user service and timer, and `Next run` then
+shows the scheduled activation.
+
 ## The 11 modules
 
 | Command | Purpose |
