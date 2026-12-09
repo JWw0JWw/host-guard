@@ -52,6 +52,9 @@ Knownstate/
 ├── README.md                         # Installation, quickstart, modules, safety model & configuration
 ├── LICENSE                           # MIT license
 ├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.md             # Bug report template (environment, version, command, sanitized output)
+│   │   └── feature_request.md        # Feature request template (problem, change, area, safety impact)
 │   └── workflows/ci.yml              # GitHub Actions release gates (catalog, mirror, suites, non-Git archive)
 ├── config/
 │   ├── diagnostic_catalog.json       # Central catalog of KNOWNSTATE_* IDs, significance, diagnostics & remediation

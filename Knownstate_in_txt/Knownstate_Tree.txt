@@ -1,5 +1,8 @@
 Knownstate
 ├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.md
+│   │   └── feature_request.md
 │   └── workflows/
 │       └── ci.yml
 ├── .gitignore
@@ -13,11 +16,13 @@ Knownstate
 │   ├── backup.txt
 │   ├── baseline_engine.txt
 │   ├── boot_audit.txt
+│   ├── bug_report.txt
 │   ├── common.txt
 │   ├── diagnostic_catalog.txt
 │   ├── diagnostics.txt
 │   ├── drift_engine.txt
 │   ├── duplicate_scan.txt
+│   ├── feature_request.txt
 │   ├── findings_engine.txt
 │   ├── hardware_audit.txt
 │   ├── health_check.txt
@@ -101,4 +106,4 @@ Knownstate
 └── tests/
     └── test_structure.sh
 
-27 directories, 74 files
+28 directories, 78 files
