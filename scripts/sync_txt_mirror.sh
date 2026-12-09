@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Plain-Text Mirror & Repository Tree Sync
+# KNOWNSTATE - Plain-Text Mirror & Repository Tree Sync
 # File: scripts/sync_txt_mirror.sh
 # Version: 0.7.0
 # Mirrors every tracked shell, Python, JSON, config and markdown
-# file (plus the sysmaint entrypoint) into
-# SystemMaintenance_in_txt/ as .txt files, prunes stale mirrors,
-# and regenerates docs/SystemMaintenance_Tree.txt together with
+# file (plus the knownstate entrypoint) into
+# Knownstate_in_txt/ as .txt files, prunes stale mirrors,
+# and regenerates docs/Knownstate_Tree.txt together with
 # its mirror copy.
 # Volatile runtime artifacts (snapshots/, reports/, logs/,
 # backups/) are never mirrored, so ordinary audit runs cannot
@@ -23,22 +23,22 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 
 # The tree header is the project name, not the checkout directory name, so
 # `--check` stays stable in a renamed clone, a GitHub `-0.7.0` release tarball
-# extract, or any other directory outside $HOME/SystemMaintenance.
-REPO_NAME="SystemMaintenance"
+# extract, or any other directory outside $HOME/Knownstate.
+REPO_NAME="Knownstate"
 
-MIRROR_DIR="$SYSMAINT_ROOT/SystemMaintenance_in_txt"
-TREE_FILE="$SYSMAINT_ROOT/docs/SystemMaintenance_Tree.txt"
-MIRROR_TREE_FILE="$MIRROR_DIR/SystemMaintenance_Tree.txt"
+MIRROR_DIR="$KNOWNSTATE_ROOT/Knownstate_in_txt"
+TREE_FILE="$KNOWNSTATE_ROOT/docs/Knownstate_Tree.txt"
+MIRROR_TREE_FILE="$MIRROR_DIR/Knownstate_Tree.txt"
 
 # Created on demand at runtime; named here so the committed tree is
 # identical before and after the first audit run on a fresh checkout.
 RUNTIME_DIRS=(backups logs reports snapshots)
 
-# Mirrored file types (the sysmaint entrypoint is matched by name).
+# Mirrored file types (the knownstate entrypoint is matched by name).
 MIRROR_SUFFIXES=(sh bash py json conf md)
 
 # The single owner of the ignore rules. A GitHub source tarball or zip
@@ -72,17 +72,17 @@ case "${1:-}" in
         ;;
 esac
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-# True only when SYSMAINT_ROOT *is* the work-tree top level. A source extract
+# True only when KNOWNSTATE_ROOT *is* the work-tree top level. A source extract
 # nested inside an unrelated repository still answers `--is-inside-work-tree`,
 # but its empty `git ls-files` would prune every mirror.
 is_git_work_tree() {
     local toplevel
 
-    toplevel=$(git -C "$SYSMAINT_ROOT" rev-parse --show-toplevel 2>/dev/null) || return 1
+    toplevel=$(git -C "$KNOWNSTATE_ROOT" rev-parse --show-toplevel 2>/dev/null) || return 1
     [[ -n "$toplevel" ]] || return 1
-    [[ "$toplevel" == "$(cd -- "$SYSMAINT_ROOT" && pwd -P)" ]]
+    [[ "$toplevel" == "$(cd -- "$KNOWNSTATE_ROOT" && pwd -P)" ]]
 }
 
 # Prints every path the mirror and tree may consider, NUL-separated and
@@ -91,9 +91,9 @@ is_git_work_tree() {
 # from the filesystem. Both sources then pass through the same filters below.
 enumerate_repository_files() {
     if is_git_work_tree; then
-        git -C "$SYSMAINT_ROOT" ls-files -z
+        git -C "$KNOWNSTATE_ROOT" ls-files -z
     else
-        (cd -- "$SYSMAINT_ROOT" && find . -type f -print0 2>/dev/null)
+        (cd -- "$KNOWNSTATE_ROOT" && find . -type f -print0 2>/dev/null)
     fi
 }
 
@@ -105,17 +105,17 @@ list_repository_files() {
     while IFS= read -r -d '' relative; do
         relative="${relative#./}"
         [[ "$relative" =~ $IGNORED_PATHS ]] && continue
-        [[ -f "$SYSMAINT_ROOT/$relative" ]] || continue
+        [[ -f "$KNOWNSTATE_ROOT/$relative" ]] || continue
         printf '%s\0' "$relative"
     done < <(enumerate_repository_files)
 }
 
 # The mirror covers shell, Python, JSON, config and markdown files plus the
-# extensionless sysmaint entrypoint; every other file is left alone.
+# extensionless knownstate entrypoint; every other file is left alone.
 is_mirror_source() {
     local relative="$1" name suffix
 
-    if [[ "$relative" == "sysmaint" ]]; then
+    if [[ "$relative" == "knownstate" ]]; then
         return 0
     fi
 
@@ -159,7 +159,7 @@ sync_mirrors() {
     fi
 
     while IFS= read -r stem; do
-        source="$SYSMAINT_ROOT/${MIRROR_SOURCES[$stem]}"
+        source="$KNOWNSTATE_ROOT/${MIRROR_SOURCES[$stem]}"
         target="$MIRROR_DIR/$stem.txt"
 
         if [[ -f "$target" ]] && cmp -s "$source" "$target"; then
@@ -167,16 +167,16 @@ sync_mirrors() {
         fi
 
         if (( CHECK_ONLY )); then
-            error "Mirror drift: ${MIRROR_SOURCES[$stem]} != ${target#"$SYSMAINT_ROOT"/}"
+            error "Mirror drift: ${MIRROR_SOURCES[$stem]} != ${target#"$KNOWNSTATE_ROOT"/}"
             return 1
         fi
 
         if ! cp -- "$source" "$target"; then
-            error "Unable to mirror ${MIRROR_SOURCES[$stem]} -> ${target#"$SYSMAINT_ROOT"/}"
+            error "Unable to mirror ${MIRROR_SOURCES[$stem]} -> ${target#"$KNOWNSTATE_ROOT"/}"
             return 1
         fi
 
-        info "Mirrored ${MIRROR_SOURCES[$stem]} -> ${target#"$SYSMAINT_ROOT"/}"
+        info "Mirrored ${MIRROR_SOURCES[$stem]} -> ${target#"$KNOWNSTATE_ROOT"/}"
         UPDATED_MIRRORS=$((UPDATED_MIRRORS + 1))
     done < <(printf '%s\n' "${!MIRROR_SOURCES[@]}" | LC_ALL=C sort)
 }
@@ -190,16 +190,16 @@ prune_stale_mirrors() {
         stem="${target##*/}"
         stem="${stem%.txt}"
 
-        [[ "$stem" == "SystemMaintenance_Tree" ]] && continue
+        [[ "$stem" == "Knownstate_Tree" ]] && continue
         [[ -n "${MIRROR_SOURCES[$stem]:-}" ]] && continue
 
         if (( CHECK_ONLY )); then
-            error "Stale mirror: ${target#"$SYSMAINT_ROOT"/} has no tracked source"
+            error "Stale mirror: ${target#"$KNOWNSTATE_ROOT"/} has no tracked source"
             return 1
         fi
 
         rm -f -- "$target"
-        notice "Pruned stale mirror: ${target#"$SYSMAINT_ROOT"/}"
+        notice "Pruned stale mirror: ${target#"$KNOWNSTATE_ROOT"/}"
         PRUNED_MIRRORS=$((PRUNED_MIRRORS + 1))
     done
 }
@@ -212,7 +212,7 @@ tree_sources() {
     done < <(list_repository_files)
 
     for stem in "${!MIRROR_SOURCES[@]}"; do
-        printf '%s\n' "SystemMaintenance_in_txt/$stem.txt"
+        printf '%s\n' "Knownstate_in_txt/$stem.txt"
     done
 
     printf '%s\n' "scripts/sync_txt_mirror.sh"
@@ -222,8 +222,8 @@ tree_sources() {
 generate_tree() {
     local list_file generated status=0
 
-    list_file=$(mktemp "/tmp/sysmaint_tree_sources.XXXXXX") || return 1
-    generated=$(mktemp "/tmp/sysmaint_tree.XXXXXX") || {
+    list_file=$(mktemp "/tmp/knownstate_tree_sources.XXXXXX") || return 1
+    generated=$(mktemp "/tmp/knownstate_tree.XXXXXX") || {
         rm -f -- "$list_file"
         return 1
     }
@@ -234,7 +234,7 @@ generate_tree() {
         return 1
     fi
 
-    if ! python3 - "$SYSMAINT_ROOT" "$list_file" "$REPO_NAME" > "$generated" <<'PY'
+    if ! python3 - "$KNOWNSTATE_ROOT" "$list_file" "$REPO_NAME" > "$generated" <<'PY'
 import sys
 from pathlib import Path
 
@@ -301,33 +301,33 @@ PY
     fi
 
     rm -f -- "$list_file"
-    mkdir -p "$SYSMAINT_ROOT/docs"
+    mkdir -p "$KNOWNSTATE_ROOT/docs"
 
     if cmp -s "$generated" "$TREE_FILE"; then
-        (( CHECK_ONLY )) || success "Regenerated docs/SystemMaintenance_Tree.txt"
+        (( CHECK_ONLY )) || success "Regenerated docs/Knownstate_Tree.txt"
     elif (( CHECK_ONLY )); then
-        error "Tree drift: docs/SystemMaintenance_Tree.txt is out of date"
+        error "Tree drift: docs/Knownstate_Tree.txt is out of date"
         status=1
     else
         cp -- "$generated" "$TREE_FILE"
-        success "Regenerated docs/SystemMaintenance_Tree.txt"
+        success "Regenerated docs/Knownstate_Tree.txt"
     fi
 
     if cmp -s "$TREE_FILE" "$MIRROR_TREE_FILE"; then
-        (( CHECK_ONLY )) || success "Synced SystemMaintenance_in_txt/SystemMaintenance_Tree.txt"
+        (( CHECK_ONLY )) || success "Synced Knownstate_in_txt/Knownstate_Tree.txt"
     elif (( CHECK_ONLY )); then
-        error "Tree drift: SystemMaintenance_in_txt/SystemMaintenance_Tree.txt is out of date"
+        error "Tree drift: Knownstate_in_txt/Knownstate_Tree.txt is out of date"
         status=1
     else
         cp -- "$TREE_FILE" "$MIRROR_TREE_FILE"
-        success "Synced SystemMaintenance_in_txt/SystemMaintenance_Tree.txt"
+        success "Synced Knownstate_in_txt/Knownstate_Tree.txt"
     fi
 
     rm -f -- "$generated"
     return "$status"
 }
 
-section "SYSMAINT Plain-Text Mirror & Tree Sync"
+section "KNOWNSTATE Plain-Text Mirror & Tree Sync"
 
 if ! collect_mirror_sources; then
     exit 1
@@ -340,7 +340,7 @@ fi
 if (( CHECK_ONLY )); then
     info "Checking ${#MIRROR_SOURCES[@]} tracked source mirrors (--check)"
 else
-    info "Mirroring ${#MIRROR_SOURCES[@]} tracked source files into SystemMaintenance_in_txt/"
+    info "Mirroring ${#MIRROR_SOURCES[@]} tracked source files into Knownstate_in_txt/"
 fi
 
 status=0

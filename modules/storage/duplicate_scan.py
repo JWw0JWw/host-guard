@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # ============================================================
-# SYSMAINT - Duplicate File Scanner
+# KNOWNSTATE - Duplicate File Scanner
 # File: modules/storage/duplicate_scan.py
 # Version: 0.7.0
 #
@@ -24,20 +24,20 @@ from pathlib import Path
 # Configuration
 # ------------------------------------------------------------
 
-SYSMAINT_ROOT = Path(
-    os.environ.get("SYSMAINT_ROOT") or Path(__file__).resolve().parents[2]
+KNOWNSTATE_ROOT = Path(
+    os.environ.get("KNOWNSTATE_ROOT") or Path(__file__).resolve().parents[2]
 )
 REPORT_DIR = Path(
-    os.environ.get("SYSMAINT_REPORTS_DIR", str(SYSMAINT_ROOT / "reports"))
+    os.environ.get("KNOWNSTATE_REPORTS_DIR", str(KNOWNSTATE_ROOT / "reports"))
 )
 SETTINGS_PATH = Path(
     os.environ.get(
-        "SYSMAINT_SETTINGS_FILE",
-        str(SYSMAINT_ROOT / "config/settings.conf"),
+        "KNOWNSTATE_SETTINGS_FILE",
+        str(KNOWNSTATE_ROOT / "config/settings.conf"),
     )
 )
 
-LIB_DIR = SYSMAINT_ROOT / "lib"
+LIB_DIR = KNOWNSTATE_ROOT / "lib"
 if str(LIB_DIR) not in sys.path:
     sys.path.insert(0, str(LIB_DIR))
 
@@ -312,7 +312,7 @@ def write_reports(duplicate_groups):
 
     # Human-readable report.
     with text_report.open("w", encoding="utf-8") as report:
-        report.write("SYSMAINT - DUPLICATE FILE REPORT\n")
+        report.write("KNOWNSTATE - DUPLICATE FILE REPORT\n")
         report.write("=" * 60 + "\n")
         report.write(f"Generated: {datetime.now().isoformat(timespec='seconds')}\n")
         report.write(f"Duplicate groups: {len(duplicate_groups)}\n")
@@ -524,7 +524,7 @@ def format_bytes(value):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Read-only duplicate file detection for Sysmaint."
+        description="Read-only duplicate file detection for Knownstate."
     )
 
     parser.add_argument(
@@ -601,7 +601,7 @@ def main():
     scan_root = scan_root.resolve()
 
     if args.full:
-        print("\nSYSMAINT - DUPLICATE FILE SCAN")
+        print("\nKNOWNSTATE - DUPLICATE FILE SCAN")
         print("=" * 60)
         print(f"Scan location: {scan_root}")
         print(f"Minimum file size: {format_bytes(minimum_size)}")
@@ -615,7 +615,7 @@ def main():
         # Quiet prints only the totals and report paths below.
         pass
     else:
-        print("\nSYSMAINT - DUPLICATE FILE SCAN (read only)")
+        print("\nKNOWNSTATE - DUPLICATE FILE SCAN (read only)")
         print(
             f"Location: {scan_root} · Minimum: {format_bytes(minimum_size)} "
             "· Excluded: caches, Trash"
@@ -688,12 +688,12 @@ def main():
                 recoverable_bytes=recoverable,
                 deliver=(
                     args.notify
-                    or os.environ.get("SYSMAINT_TIMER_NOTIFY") == "1"
+                    or os.environ.get("KNOWNSTATE_TIMER_NOTIFY") == "1"
                 ),
                 notify_send=os.environ.get(
-                    "SYSMAINT_NOTIFY_SEND", "notify-send"
+                    "KNOWNSTATE_NOTIFY_SEND", "notify-send"
                 ),
-                dry_run=os.environ.get("SYSMAINT_NOTIFY_DRY_RUN") == "1",
+                dry_run=os.environ.get("KNOWNSTATE_NOTIFY_DRY_RUN") == "1",
             )
         except Exception as exc:
             print(

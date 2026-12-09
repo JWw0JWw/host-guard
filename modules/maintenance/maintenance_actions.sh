@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Maintenance Actions
+# KNOWNSTATE - Maintenance Actions
 # File: modules/maintenance/maintenance_actions.sh
 # Version: 0.7.0
 #
@@ -14,17 +14,17 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
+KNOWNSTATE_CONFIG="${KNOWNSTATE_SETTINGS_FILE:-$KNOWNSTATE_ROOT/config/settings.conf}"
 
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
-REPORTS_DIR="${SYSMAINT_REPORTS_DIR:-$SYSMAINT_ROOT/reports}"
-export SYSMAINT_REPORTS_DIR="$REPORTS_DIR"
-export SYSMAINT_SETTINGS_FILE="$SYSMAINT_CONFIG"
+REPORTS_DIR="${KNOWNSTATE_REPORTS_DIR:-$KNOWNSTATE_ROOT/reports}"
+export KNOWNSTATE_REPORTS_DIR="$REPORTS_DIR"
+export KNOWNSTATE_SETTINGS_FILE="$KNOWNSTATE_CONFIG"
 
 JOURNAL_RETENTION_DAYS="${JOURNAL_RETENTION_DAYS:-30}"
 JOURNAL_MAX_SIZE="${JOURNAL_MAX_SIZE:-500M}"
@@ -32,7 +32,7 @@ REPORT_RETENTION_DAYS="${REPORT_RETENTION_DAYS:-30}"
 AUTO_CLEAN_EXPIRED_REPORTS="${AUTO_CLEAN_EXPIRED_REPORTS:-false}"
 
 # Catalog verify commands run in a child shell; export the retention value so
-# SYSMAINT_EXPIRED_REPORTS verification matches the configured window.
+# KNOWNSTATE_EXPIRED_REPORTS verification matches the configured window.
 export REPORT_RETENTION_DAYS
 
 # Remediation metadata for the action currently being handled.
@@ -78,13 +78,13 @@ load_remediation() {
 
     REMEDIATION=()
 
-    if [[ ! -f "$SYSMAINT_FINDINGS_ENGINE" ]] || ! command_exists python3; then
+    if [[ ! -f "$KNOWNSTATE_FINDINGS_ENGINE" ]] || ! command_exists python3; then
         error "Findings engine unavailable; cannot read remediation metadata."
         return 1
     fi
 
-    if ! output=$(python3 "$SYSMAINT_FINDINGS_ENGINE" get-remediation \
-        "$finding_id" --catalog "$SYSMAINT_CATALOG_FILE" 2>/dev/null); then
+    if ! output=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" get-remediation \
+        "$finding_id" --catalog "$KNOWNSTATE_CATALOG_FILE" 2>/dev/null); then
         error "No catalog remediation metadata for $finding_id."
         return 1
     fi
@@ -288,7 +288,7 @@ run_action_cycle() {
 
 clean_package_cache() {
     run_action_cycle \
-        "SYSMAINT_APT_CACHE_LARGE" \
+        "KNOWNSTATE_APT_CACHE_LARGE" \
         "APT Package Cache Cleanup" \
         "false" \
         "0" \
@@ -301,7 +301,7 @@ clean_package_cache() {
 
 remove_orphaned_packages() {
     run_action_cycle \
-        "SYSMAINT_AUTOREMOVE_CANDIDATES" \
+        "KNOWNSTATE_AUTOREMOVE_CANDIDATES" \
         "Unused Package Removal" \
         "false" \
         "0" \
@@ -319,7 +319,7 @@ clean_journal() {
     fi
 
     run_action_cycle \
-        "SYSMAINT_JOURNAL_SIZE_LARGE" \
+        "KNOWNSTATE_JOURNAL_SIZE_LARGE" \
         "System Journal Cleanup" \
         "false" \
         "0" \
@@ -344,7 +344,7 @@ clean_temporary_files() {
     fi
 
     run_action_cycle \
-        "SYSMAINT_OLD_TMP_FILES" \
+        "KNOWNSTATE_OLD_TMP_FILES" \
         "Temporary File Cleanup" \
         "false" \
         "1" \
@@ -357,7 +357,7 @@ clean_temporary_files() {
 
 clean_old_reports() {
     local auto="${1:-false}"
-    local finding_id="SYSMAINT_EXPIRED_REPORTS"
+    local finding_id="KNOWNSTATE_EXPIRED_REPORTS"
     local report_dir="$REPORTS_DIR"
     local -a old_reports=()
 
@@ -383,17 +383,17 @@ clean_old_reports() {
         bash -c "$verify" 2>&1 | sed 's/^/  /' || true
     fi
 
-    if [[ ! -f "$SYSMAINT_RETENTION_ENGINE" ]] || ! command_exists python3; then
+    if [[ ! -f "$KNOWNSTATE_RETENTION_ENGINE" ]] || ! command_exists python3; then
         error "Report retention engine unavailable; no reports were removed."
         return 1
     fi
 
     mapfile -t old_reports < <(
-        python3 "$SYSMAINT_RETENTION_ENGINE" select \
+        python3 "$KNOWNSTATE_RETENTION_ENGINE" select \
             --reports-dir "$report_dir" \
             --all \
             --days "$REPORT_RETENTION_DAYS" \
-            --settings "$SYSMAINT_CONFIG" 2>/dev/null
+            --settings "$KNOWNSTATE_CONFIG" 2>/dev/null
     )
 
     if (( ${#old_reports[@]} == 0 )); then
@@ -470,7 +470,7 @@ update_package_index() {
 
 upgrade_packages() {
     run_action_cycle \
-        "SYSMAINT_UPDATES_AVAILABLE" \
+        "KNOWNSTATE_UPDATES_AVAILABLE" \
         "Package Upgrades" \
         "false" \
         "0" \
@@ -483,9 +483,9 @@ upgrade_packages() {
 
 show_action_help() {
     printf '%s\n' \
-        "SYSMAINT MAINTENANCE ACTIONS" \
+        "KNOWNSTATE MAINTENANCE ACTIONS" \
         "" \
-        "Usage: sysmaint maintenance <action> [--auto]" \
+        "Usage: knownstate maintenance <action> [--auto]" \
         "" \
         "Actions:" \
         "  audit          Run read-only maintenance audit" \

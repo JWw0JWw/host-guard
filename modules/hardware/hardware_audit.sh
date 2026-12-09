@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Hardware Health & Thermal Audit Module
+# KNOWNSTATE - Hardware Health & Thermal Audit Module
 # File: modules/hardware/hardware_audit.sh
 # Version: 0.7.0
 # Read-only thermal, throttling, and drive-health checks
@@ -13,12 +13,12 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="$KNOWNSTATE_ROOT/config/settings.conf"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 TEMP_WARN_C="${TEMP_WARN_C:-80}"
 TEMP_CRIT_C="${TEMP_CRIT_C:-95}"
@@ -109,13 +109,13 @@ thermal_severity() {
     local peak="$1"
 
     if (( peak >= TEMP_CRIT_C )); then
-        printf 'CRITICAL\tSYSMAINT_THERMAL_CRITICAL\tPeak temperature is %s°C (critical threshold %s°C)\n' \
+        printf 'CRITICAL\tKNOWNSTATE_THERMAL_CRITICAL\tPeak temperature is %s°C (critical threshold %s°C)\n' \
             "$peak" "$TEMP_CRIT_C"
     elif (( peak >= TEMP_WARN_C )); then
-        printf 'WARN\tSYSMAINT_THERMAL_HIGH\tPeak temperature is %s°C (warning threshold %s°C)\n' \
+        printf 'WARN\tKNOWNSTATE_THERMAL_HIGH\tPeak temperature is %s°C (warning threshold %s°C)\n' \
             "$peak" "$TEMP_WARN_C"
     else
-        printf 'PASS\tSYSMAINT_THERMAL_OK\tPeak temperature %s°C is below %s°C\n' \
+        printf 'PASS\tKNOWNSTATE_THERMAL_OK\tPeak temperature %s°C is below %s°C\n' \
             "$peak" "$TEMP_WARN_C"
     fi
 }
@@ -130,7 +130,7 @@ check_thermal_sensors() {
 
     if (( ${#readings[@]} == 0 )); then
         info "No readable temperature sensors (install lm-sensors for readings)."
-        record_finding "INFO" "SYSMAINT_THERMAL_UNAVAILABLE" \
+        record_finding "INFO" "KNOWNSTATE_THERMAL_UNAVAILABLE" \
             "No readable CPU/package temperature source is available" \
             "Checked sensors output and /sys/class/thermal/thermal_zone*/temp" ""
         return
@@ -140,7 +140,7 @@ check_thermal_sensors() {
 
     if [[ -z "$peak" ]]; then
         info "Temperature readings were unparseable."
-        record_finding "INFO" "SYSMAINT_THERMAL_UNAVAILABLE" \
+        record_finding "INFO" "KNOWNSTATE_THERMAL_UNAVAILABLE" \
             "Temperature sensors returned no parseable reading" \
             "Readings: ${readings[*]}" ""
         return
@@ -195,7 +195,7 @@ check_thermal_throttling() {
 
     if (( journal_status != 0 )) || ! journal_has_entries "$kernel_log"; then
         info "Current-boot kernel log is unavailable; throttling cannot be ruled out."
-        record_finding "INFO" "SYSMAINT_THERMAL_UNAVAILABLE" \
+        record_finding "INFO" "KNOWNSTATE_THERMAL_UNAVAILABLE" \
             "Current-boot kernel log is unavailable for a throttling scan" \
             "journalctl -k -b exit ${journal_status}" ""
         return
@@ -206,12 +206,12 @@ check_thermal_throttling() {
     if (( ${#matches[@]} > 0 )); then
         warning "${#matches[@]} thermal-throttling message(s) in the current boot."
         printf '  %s\n' "${matches[0]}"
-        record_finding "WARN" "SYSMAINT_THERMAL_THROTTLE" \
+        record_finding "WARN" "KNOWNSTATE_THERMAL_THROTTLE" \
             "${#matches[@]} CPU/package thermal-throttling event(s) in the current boot" \
             "${matches[0]}" ""
     else
         success "No CPU/package thermal throttling in the current boot log."
-        record_finding "PASS" "SYSMAINT_THERMAL_THROTTLE_NONE" \
+        record_finding "PASS" "KNOWNSTATE_THERMAL_THROTTLE_NONE" \
             "No thermal throttling signatures in the current boot kernel log" "" ""
     fi
 }
@@ -297,14 +297,14 @@ check_drive_smart() {
 
     if (( ${#devices[@]} == 0 )); then
         info "No physical block devices detected."
-        record_finding "INFO" "SYSMAINT_SMART_UNAVAILABLE" \
+        record_finding "INFO" "KNOWNSTATE_SMART_UNAVAILABLE" \
             "No physical block device is available for a SMART health check" "" ""
         return
     fi
 
     if ! command_exists smartctl; then
         info "smartmontools is not installed; drive health cannot be checked."
-        record_finding "INFO" "SYSMAINT_SMART_UNAVAILABLE" \
+        record_finding "INFO" "KNOWNSTATE_SMART_UNAVAILABLE" \
             "smartmontools is not installed for ${#devices[@]} device(s)" \
             "Devices: ${devices[*]}" ""
         return
@@ -321,18 +321,18 @@ check_drive_smart() {
         case "$state" in
             ok)
                 info "$device: SMART health PASSED."
-                record_finding "PASS" "SYSMAINT_SMART_HEALTH_OK" \
+                record_finding "PASS" "KNOWNSTATE_SMART_HEALTH_OK" \
                     "$device reports passing SMART health" "" ""
                 ;;
             fail)
                 critical "$device: SMART health FAILED."
-                record_finding "CRITICAL" "SYSMAINT_SMART_HEALTH_FAIL" \
+                record_finding "CRITICAL" "KNOWNSTATE_SMART_HEALTH_FAIL" \
                     "$device reports failing SMART health" \
                     "smartctl -H $device" ""
                 ;;
             *)
                 info "$device: SMART health unavailable without root privileges."
-                record_finding "INFO" "SYSMAINT_SMART_UNAVAILABLE" \
+                record_finding "INFO" "KNOWNSTATE_SMART_UNAVAILABLE" \
                     "$device SMART health is unreadable without root or support" "" ""
                 ;;
         esac
@@ -344,28 +344,28 @@ check_drive_smart() {
 # ------------------------------------------------------------
 
 # Tests source this module to exercise helpers without a full audit run.
-if [[ -n "${SYSMAINT_HARDWARE_NO_AUTORUN:-}" ]]; then
+if [[ -n "${KNOWNSTATE_HARDWARE_NO_AUTORUN:-}" ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
 while (( $# > 0 )); do
     case "$1" in
         --full)
-            SYSMAINT_TERMINAL_DETAIL="full"
+            KNOWNSTATE_TERMINAL_DETAIL="full"
             ;;
         --quiet)
-            SYSMAINT_TERMINAL_DETAIL="quiet"
+            KNOWNSTATE_TERMINAL_DETAIL="quiet"
             ;;
         --notify)
-            SYSMAINT_NOTIFY_REQUESTED=1
+            KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         help|-h|--help)
-            info "Usage: sysmaint hardware [--full|--quiet] [--notify]"
+            info "Usage: knownstate hardware [--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected hardware arguments: $*"
-            info "Usage: sysmaint hardware [--full|--quiet] [--notify]"
+            info "Usage: knownstate hardware [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -382,11 +382,11 @@ run_hardware_audit() {
     check_drive_smart
 }
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" == "1" ]]; then
     # overview.sh composes the master report; keep this capture unchanged.
     run_hardware_audit
     finalize_findings
 else
-    sysmaint_report_module "hardware" "SYSMAINT HARDWARE & THERMAL AUDIT" \
-        run_hardware_audit "sysmaint hardware --full"
+    knownstate_report_module "hardware" "KNOWNSTATE HARDWARE & THERMAL AUDIT" \
+        run_hardware_audit "knownstate hardware --full"
 fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Network Health & Configuration Audit Module
+# KNOWNSTATE - Network Health & Configuration Audit Module
 # File: modules/network/network_audit.sh
 # Version: 0.7.0
 # Read-only analysis of gateway routing, DNS, and link errors
@@ -11,36 +11,36 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="$KNOWNSTATE_ROOT/config/settings.conf"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 # Tests source this module to exercise helpers without a full audit run.
-if [[ -n "${SYSMAINT_NETWORK_NO_AUTORUN:-}" ]]; then
+if [[ -n "${KNOWNSTATE_NETWORK_NO_AUTORUN:-}" ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
 while (( $# > 0 )); do
     case "$1" in
         --full)
-            SYSMAINT_TERMINAL_DETAIL="full"
+            KNOWNSTATE_TERMINAL_DETAIL="full"
             ;;
         --quiet)
-            SYSMAINT_TERMINAL_DETAIL="quiet"
+            KNOWNSTATE_TERMINAL_DETAIL="quiet"
             ;;
         --notify)
-            SYSMAINT_NOTIFY_REQUESTED=1
+            KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         help|-h|--help)
-            info "Usage: sysmaint network [--full|--quiet] [--notify]"
+            info "Usage: knownstate network [--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected network arguments: $*"
-            info "Usage: sysmaint network [--full|--quiet] [--notify]"
+            info "Usage: knownstate network [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -66,11 +66,11 @@ check_gateway_and_interfaces() {
 
         if [[ -n "$default_route" ]]; then
             success "Default gateway route active: $default_route"
-            record_finding "PASS" "SYSMAINT_NET_GATEWAY_OK" \
+            record_finding "PASS" "KNOWNSTATE_NET_GATEWAY_OK" \
                 "Default network gateway is configured ($default_route)" "" ""
         else
             warning "No default IPv4 network gateway route is configured."
-            record_finding "WARN" "SYSMAINT_NET_GATEWAY_MISSING" \
+            record_finding "WARN" "KNOWNSTATE_NET_GATEWAY_MISSING" \
                 "No default network gateway route configured" \
                 "ip route show default returned empty" ""
         fi
@@ -100,11 +100,11 @@ check_dns_resolution() {
 
     if (( dns_ok == 1 )); then
         success "DNS resolver is configured and resolved ubuntu.com cleanly."
-        record_finding "PASS" "SYSMAINT_NET_DNS_OK" \
+        record_finding "PASS" "KNOWNSTATE_NET_DNS_OK" \
             "System DNS resolver is configured and responsive" "" ""
     else
         warning "DNS resolver missing nameservers or failed lookup test."
-        record_finding "WARN" "SYSMAINT_NET_DNS_FAILED" \
+        record_finding "WARN" "KNOWNSTATE_NET_DNS_FAILED" \
             "DNS resolver configuration missing or hostname lookup failed" \
             "Checked /etc/resolv.conf and getent hosts ubuntu.com" ""
     fi
@@ -141,11 +141,11 @@ check_interface_errors() {
 
     if (( total_errors == 0 )); then
         success "All network interfaces report zero RX/TX packet errors."
-        record_finding "PASS" "SYSMAINT_NET_IFACE_ERRORS_NONE" \
+        record_finding "PASS" "KNOWNSTATE_NET_IFACE_ERRORS_NONE" \
             "Network interfaces show zero TX/RX error counters" "" ""
     else
         warning "Network interface packet errors detected: ${error_summary}"
-        record_finding "WARN" "SYSMAINT_NET_IFACE_ERRORS" \
+        record_finding "WARN" "KNOWNSTATE_NET_IFACE_ERRORS" \
             "Network interface packet errors detected (${total_errors} total)" \
             "$error_summary" ""
     fi
@@ -240,14 +240,14 @@ check_listening_exposure() {
 
     if (( ${#exposed[@]} == 0 )); then
         success "No unexpected externally bound TCP/UDP listeners detected."
-        record_finding "PASS" "SYSMAINT_NET_NO_EXPOSED_PORTS" \
+        record_finding "PASS" "KNOWNSTATE_NET_NO_EXPOSED_PORTS" \
             "No unexpected externally bound TCP/UDP listeners detected" \
             "ALLOWED_EXTERNAL_PORTS=${allowed}" ""
     else
         local entry
         for entry in "${exposed[@]}"; do
             warning "Unexpected externally bound listener: ${entry}"
-            record_finding "WARN" "SYSMAINT_NET_EXPOSED_PORT" \
+            record_finding "WARN" "KNOWNSTATE_NET_EXPOSED_PORT" \
                 "Externally bound TCP/UDP listener: ${entry}" \
                 "ss -tulnp listed ${entry}" ""
         done
@@ -266,11 +266,11 @@ run_network_audit() {
     check_listening_exposure
 }
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" == "1" ]]; then
     # overview.sh composes the master report; keep this capture unchanged.
     run_network_audit
     finalize_findings
 else
-    sysmaint_report_module "network" "SYSMAINT NETWORK AUDIT" \
-        run_network_audit "sysmaint network --full"
+    knownstate_report_module "network" "KNOWNSTATE NETWORK AUDIT" \
+        run_network_audit "knownstate network --full"
 fi

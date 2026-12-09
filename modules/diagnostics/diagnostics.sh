@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - System Diagnostics
+# KNOWNSTATE - System Diagnostics
 # File: modules/diagnostics/diagnostics.sh
 # ============================================================
 
@@ -9,11 +9,11 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
-SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
+KNOWNSTATE_CONFIG="${KNOWNSTATE_SETTINGS_FILE:-$KNOWNSTATE_ROOT/config/settings.conf}"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 # ------------------------------------------------------------
 # Help
@@ -21,11 +21,11 @@ sysmaint_source_settings "$SYSMAINT_CONFIG"
 
 show_help() {
     cat <<'HELP'
-SYSMAINT DIAGNOSTICS
+KNOWNSTATE DIAGNOSTICS
 
 Usage:
-    sysmaint diagnostics
-    sysmaint diagnostics help
+    knownstate diagnostics
+    knownstate diagnostics help
 
 Purpose:
     Generate a read-only inventory of system hardware and
@@ -74,10 +74,10 @@ fi
 
 init_findings "diagnostics"
 
-sysmaint_init
+knownstate_init
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" != "1" ]]; then
-    REPORT_FILE="$SYSMAINT_REPORTS_DIR/diagnostics_$(date +%Y%m%d_%H%M%S).txt"
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" != "1" ]]; then
+    REPORT_FILE="$KNOWNSTATE_REPORTS_DIR/diagnostics_$(date +%Y%m%d_%H%M%S).txt"
     # Show diagnostic output in the terminal and save a report.
     exec > >(tee "$REPORT_FILE") 2>&1
 else
@@ -136,12 +136,12 @@ check_firmware_mode() {
 
     if [[ -d /sys/firmware/efi ]]; then
         info "UEFI firmware interface detected."
-        record_finding "INFO" "SYSMAINT_FIRMWARE_UEFI" \
+        record_finding "INFO" "KNOWNSTATE_FIRMWARE_UEFI" \
             "System booted using UEFI firmware" \
             "/sys/firmware/efi is present" ""
     else
         info "UEFI runtime directory not present; system may have booted using legacy BIOS."
-        record_finding "INFO" "SYSMAINT_FIRMWARE_BIOS" \
+        record_finding "INFO" "KNOWNSTATE_FIRMWARE_BIOS" \
             "System appears to boot using legacy BIOS firmware" \
             "/sys/firmware/efi is absent" ""
     fi
@@ -170,7 +170,7 @@ check_virtualization() {
 
     if [[ -n "$virt" && "$virt" != "none" ]]; then
         notice "Virtualization detected: $virt"
-        record_finding "INFO" "SYSMAINT_DIAG_VIRTUALIZED" \
+        record_finding "INFO" "KNOWNSTATE_DIAG_VIRTUALIZED" \
             "System is running virtualized ($virt)" \
             "systemd-detect-virt reported $virt" ""
     else
@@ -215,10 +215,10 @@ check_virtualization
 section "Diagnostics Complete"
 
 success "Hardware and OS inventory collected."
-record_finding "PASS" "SYSMAINT_DIAG_INVENTORY_OK" \
+record_finding "PASS" "KNOWNSTATE_DIAG_INVENTORY_OK" \
     "Hardware and OS inventory collected" "" ""
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" == "1" ]]; then
     info "Output included in the overview report."
 else
     info "Report saved to: $REPORT_FILE"
@@ -228,6 +228,6 @@ info "Diagnostics are read-only. No system settings or files were modified."
 
 finalize_findings
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" != "1" ]]; then
-    sysmaint_prune_reports "diagnostics"
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" != "1" ]]; then
+    knownstate_prune_reports "diagnostics"
 fi

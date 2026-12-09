@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Package Inventory & Database Audit Module
+# KNOWNSTATE - Package Inventory & Database Audit Module
 # File: modules/packages/package_audit.sh
 # Version: 0.7.0
 # Read-only package manager health and inventory audit
@@ -11,36 +11,36 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="$KNOWNSTATE_ROOT/config/settings.conf"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 # Tests source this module to exercise helpers without a full audit run.
-if [[ -n "${SYSMAINT_PACKAGES_NO_AUTORUN:-}" ]]; then
+if [[ -n "${KNOWNSTATE_PACKAGES_NO_AUTORUN:-}" ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
 while (( $# > 0 )); do
     case "$1" in
         --full)
-            SYSMAINT_TERMINAL_DETAIL="full"
+            KNOWNSTATE_TERMINAL_DETAIL="full"
             ;;
         --quiet)
-            SYSMAINT_TERMINAL_DETAIL="quiet"
+            KNOWNSTATE_TERMINAL_DETAIL="quiet"
             ;;
         --notify)
-            SYSMAINT_NOTIFY_REQUESTED=1
+            KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         help|-h|--help)
-            info "Usage: sysmaint packages [--full|--quiet] [--notify]"
+            info "Usage: knownstate packages [--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected package arguments: $*"
-            info "Usage: sysmaint packages [--full|--quiet] [--notify]"
+            info "Usage: knownstate packages [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -84,10 +84,10 @@ check_package_database() {
 
     if (( db_ok == 1 )); then
         success "Debian/APT package database is consistent."
-        record_finding "PASS" "SYSMAINT_PACKAGE_DB_OK" \
+        record_finding "PASS" "KNOWNSTATE_PACKAGE_DB_OK" \
             "Debian/APT package database is consistent" "" ""
     else
-        record_finding "WARN" "SYSMAINT_PACKAGE_DB_ISSUE" \
+        record_finding "WARN" "KNOWNSTATE_PACKAGE_DB_ISSUE" \
             "Package database inconsistency or broken packages detected" \
             "dpkg --audit or dpkg-query reported non-installed states" ""
     fi
@@ -111,7 +111,7 @@ check_held_packages() {
         success "No packages are currently held back."
     else
         info "Held packages (${#held[@]}): ${held[*]}"
-        record_finding "INFO" "SYSMAINT_PACKAGE_HELD" \
+        record_finding "INFO" "KNOWNSTATE_PACKAGE_HELD" \
             "${#held[@]} package(s) are held back from upgrades: ${held[*]}" \
             "apt-mark showhold" ""
     fi
@@ -154,11 +154,11 @@ run_package_audit() {
     check_package_inventory
 }
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" == "1" ]]; then
     # overview.sh composes the master report; keep this capture unchanged.
     run_package_audit
     finalize_findings
 else
-    sysmaint_report_module "packages" "SYSMAINT PACKAGES AUDIT" \
-        run_package_audit "sysmaint packages --full"
+    knownstate_report_module "packages" "KNOWNSTATE PACKAGES AUDIT" \
+        run_package_audit "knownstate packages --full"
 fi

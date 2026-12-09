@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # ============================================================
-# SYSMAINT - Desktop Notification Engine
+# KNOWNSTATE - Desktop Notification Engine
 # File: lib/notify_engine.py
 # Version: 0.7.0
 # Builds concise notify-send payloads, diffs non-passing findings
@@ -45,7 +45,7 @@ REPORT_LABELS = {
 def default_root():
     return Path(
         os.environ.get(
-            "SYSMAINT_ROOT",
+            "KNOWNSTATE_ROOT",
             str(Path(__file__).resolve().parent.parent),
         )
     )
@@ -54,7 +54,7 @@ def default_root():
 def default_state_dir():
     return Path(
         os.environ.get(
-            "SYSMAINT_NOTIFY_STATE_DIR",
+            "KNOWNSTATE_NOTIFY_STATE_DIR",
             str(default_root() / "snapshots/notifications"),
         )
     )
@@ -63,7 +63,7 @@ def default_state_dir():
 def default_catalog_path():
     return Path(
         os.environ.get(
-            "SYSMAINT_CATALOG_FILE",
+            "KNOWNSTATE_CATALOG_FILE",
             str(default_root() / "config/diagnostic_catalog.json"),
         )
     )
@@ -72,8 +72,8 @@ def default_catalog_path():
 def default_log_file():
     return Path(
         os.environ.get(
-            "SYSMAINT_LOG_FILE",
-            str(default_root() / "logs/sysmaint.log"),
+            "KNOWNSTATE_LOG_FILE",
+            str(default_root() / "logs/knownstate.log"),
         )
     )
 
@@ -201,7 +201,7 @@ def build_report_payload(
     first_run,
 ):
     label = REPORT_LABELS.get(report_type, report_type.title())
-    title = f"SysMaint {label} — {short_status(status)}"
+    title = f"Knownstate {label} — {short_status(status)}"
 
     lines = [
         f"Status: {status}",
@@ -261,7 +261,7 @@ def deliver_notification(
             [
                 resolved,
                 "-a",
-                "SysMaint",
+                "Knownstate",
                 "-u",
                 urgency,
                 "-t",
@@ -395,7 +395,7 @@ def notify_duplicates(
 
     groups_count = len(groups)
     status = "REVIEW" if groups_count else "HEALTHY"
-    title = f"SysMaint Duplicate Scan — {status}"
+    title = f"Knownstate Duplicate Scan — {status}"
 
     lines = [
         f"Status: {status}",
@@ -430,7 +430,7 @@ def notify_duplicates(
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description="Build and optionally send SysMaint desktop notifications."
+        description="Build and optionally send Knownstate desktop notifications."
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Targeted Problem Investigation Engine
+# KNOWNSTATE - Targeted Problem Investigation Engine
 # File: modules/investigate/investigate.sh
 # Version: 0.7.0
 # Deep, read-only multi-stage diagnostics by topic or Finding ID
@@ -11,26 +11,26 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="$KNOWNSTATE_ROOT/config/settings.conf"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 # Reject unexpected arguments before running any diagnostics.
 if (( $# > 2 )); then
     error "Unexpected investigate arguments: ${*:3}"
-    info "Usage: sysmaint investigate <topic | SYSMAINT_FINDING_ID> [KEY=VALUE | unit]"
+    info "Usage: knownstate investigate <topic | KNOWNSTATE_FINDING_ID> [KEY=VALUE | unit]"
     exit 2
 fi
 
 show_help() {
     cat <<'HELP'
-SYSMAINT TARGETED INVESTIGATION ENGINE
+KNOWNSTATE TARGETED INVESTIGATION ENGINE
 
 Usage:
-    sysmaint investigate <topic | SYSMAINT_FINDING_ID> [KEY=VALUE | unit]
+    knownstate investigate <topic | KNOWNSTATE_FINDING_ID> [KEY=VALUE | unit]
 
 Context substitution:
     Diagnostic and remediation commands use {KEY} placeholders. Pass
@@ -45,11 +45,11 @@ Topics:
     security    UID 0 accounts, UFW status, AppArmor profiles, and temp permissions
 
 Examples:
-    sysmaint investigate storage
-    sysmaint investigate services
-    sysmaint investigate SYSMAINT_ZOMBIE_PROCESSES_FOUND
-    sysmaint investigate SYSMAINT_SERVICE_FAILURE UNIT=apport-autoreport.service
-    sysmaint investigate SYSMAINT_SERVICE_FAILURE apport-autoreport.service
+    knownstate investigate storage
+    knownstate investigate services
+    knownstate investigate KNOWNSTATE_ZOMBIE_PROCESSES_FOUND
+    knownstate investigate KNOWNSTATE_SERVICE_FAILURE UNIT=apport-autoreport.service
+    knownstate investigate KNOWNSTATE_SERVICE_FAILURE apport-autoreport.service
 HELP
 }
 
@@ -67,14 +67,14 @@ investigate_finding_id() {
     # unified findings engine. A bare value preserves the historical
     # behavior of being treated as the UNIT placeholder.
     if [[ -z "$target" ]]; then
-        python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate \
-            "$fid" --catalog "$SYSMAINT_CATALOG_FILE"
+        python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-investigate \
+            "$fid" --catalog "$KNOWNSTATE_CATALOG_FILE"
     elif [[ "$target" == *=* ]]; then
-        python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate \
-            "$fid" "$target" --catalog "$SYSMAINT_CATALOG_FILE"
+        python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-investigate \
+            "$fid" "$target" --catalog "$KNOWNSTATE_CATALOG_FILE"
     else
-        python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate \
-            "$fid" "UNIT=$target" --catalog "$SYSMAINT_CATALOG_FILE"
+        python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-investigate \
+            "$fid" "UNIT=$target" --catalog "$KNOWNSTATE_CATALOG_FILE"
     fi
 }
 
@@ -240,7 +240,7 @@ case "$target" in
     help|-h|--help)
         show_help
         ;;
-    SYSMAINT_*)
+    KNOWNSTATE_*)
         banner
         # Propagate catalog lookup failures (missing catalog or unknown ID)
         # instead of silently continuing with a zero exit status.
@@ -248,22 +248,22 @@ case "$target" in
             exit 1
         fi
         case "$target" in
-            SYSMAINT_DISK_*|SYSMAINT_INODE_*|SYSMAINT_LARGE_*|SYSMAINT_OLD_DOWNLOADS*|SYSMAINT_MOUNTS_*|SYSMAINT_RO_MOUNT*|SYSMAINT_FSTAB_*|SYSMAINT_TREND_DISK*)
+            KNOWNSTATE_DISK_*|KNOWNSTATE_INODE_*|KNOWNSTATE_LARGE_*|KNOWNSTATE_OLD_DOWNLOADS*|KNOWNSTATE_MOUNTS_*|KNOWNSTATE_RO_MOUNT*|KNOWNSTATE_FSTAB_*|KNOWNSTATE_TREND_DISK*)
                 investigate_storage
                 ;;
-            SYSMAINT_SERVICE_*|SYSMAINT_JOURNAL_*|SYSMAINT_TREND_NEW_FAILURES|SYSMAINT_TREND_JOURNAL*)
+            KNOWNSTATE_SERVICE_*|KNOWNSTATE_JOURNAL_*|KNOWNSTATE_TREND_NEW_FAILURES|KNOWNSTATE_TREND_JOURNAL*)
                 investigate_services
                 ;;
-            SYSMAINT_BOOT_*|SYSMAINT_KERNEL_*|SYSMAINT_CRASH_*)
+            KNOWNSTATE_BOOT_*|KNOWNSTATE_KERNEL_*|KNOWNSTATE_CRASH_*)
                 investigate_boot
                 ;;
-            SYSMAINT_NET_*)
+            KNOWNSTATE_NET_*)
                 investigate_network
                 ;;
-            SYSMAINT_MEMORY_*|SYSMAINT_SWAP_*|SYSMAINT_CPU_*|SYSMAINT_ZOMBIE_*)
+            KNOWNSTATE_MEMORY_*|KNOWNSTATE_SWAP_*|KNOWNSTATE_CPU_*|KNOWNSTATE_ZOMBIE_*)
                 investigate_resources
                 ;;
-            SYSMAINT_SECURITY_*|SYSMAINT_FIREWALL_*|SYSMAINT_APPARMOR_*|SYSMAINT_TMP_*)
+            KNOWNSTATE_SECURITY_*|KNOWNSTATE_FIREWALL_*|KNOWNSTATE_APPARMOR_*|KNOWNSTATE_TMP_*)
                 investigate_security
                 ;;
         esac

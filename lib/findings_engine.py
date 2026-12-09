@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # ============================================================
-# SYSMAINT - Unified Findings & Diagnostic Engine
+# KNOWNSTATE - Unified Findings & Diagnostic Engine
 # File: lib/findings_engine.py
 # Version: 0.7.0
 # ============================================================
@@ -17,11 +17,11 @@ from typing import Dict, List
 
 # Resolve the checkout beside this file so the catalog is found after a
 # rename, a relocation, or a non-Git source extract. An already-resolved
-# SYSMAINT_ROOT wins, so CLI and child-process callers stay authoritative.
-SYSMAINT_ROOT = Path(
-    os.environ.get("SYSMAINT_ROOT") or Path(__file__).resolve().parent.parent
+# KNOWNSTATE_ROOT wins, so CLI and child-process callers stay authoritative.
+KNOWNSTATE_ROOT = Path(
+    os.environ.get("KNOWNSTATE_ROOT") or Path(__file__).resolve().parent.parent
 )
-DEFAULT_CATALOG_PATH = SYSMAINT_ROOT / "config" / "diagnostic_catalog.json"
+DEFAULT_CATALOG_PATH = KNOWNSTATE_ROOT / "config" / "diagnostic_catalog.json"
 
 SEVERITY_ORDER = {
     "CRITICAL": 4,
@@ -461,7 +461,7 @@ def digest_fix_commands(finding: Finding, catalog: Dict[str, dict]) -> List[str]
         if command:
             commands.append(command)
 
-    commands.append(f"sysmaint investigate {finding.finding_id}")
+    commands.append(f"knownstate investigate {finding.finding_id}")
     return commands
 
 
@@ -756,8 +756,8 @@ def validate_catalog(catalog_path: Path) -> int:
     errors = 0
 
     for fid, entry in findings.items():
-        if not fid.startswith("SYSMAINT_"):
-            print(f"ERROR: Finding ID '{fid}' must start with SYSMAINT_", file=sys.stderr)
+        if not fid.startswith("KNOWNSTATE_"):
+            print(f"ERROR: Finding ID '{fid}' must start with KNOWNSTATE_", file=sys.stderr)
             errors += 1
         missing = required_keys - set(entry.keys())
         if missing:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Master System Overview Report
+# KNOWNSTATE - Master System Overview Report
 # File: modules/overview/overview.sh
 # Version: 0.7.0
 # Runs all read-only audits and builds a unified findings report
@@ -11,14 +11,14 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="$KNOWNSTATE_ROOT/config/settings.conf"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
-REPORT_DIR="$SYSMAINT_REPORTS_DIR"
+REPORT_DIR="$KNOWNSTATE_REPORTS_DIR"
 mkdir -p "$REPORT_DIR"
 
 # ------------------------------------------------------------
@@ -106,52 +106,52 @@ generate_overview() {
     local report_file="$REPORT_DIR/overview_${stamp}.txt"
 
     local shared_findings
-    shared_findings=$(mktemp "/tmp/sysmaint_overview_findings.XXXXXX")
-    export SYSMAINT_SHARED_FINDINGS_FILE="$shared_findings"
+    shared_findings=$(mktemp "/tmp/knownstate_overview_findings.XXXXXX")
+    export KNOWNSTATE_SHARED_FINDINGS_FILE="$shared_findings"
 
     # Modules must not create their own timestamped reports when they
     # are executed as part of the master overview report.
-    export SYSMAINT_OVERVIEW_MODE=1
+    export KNOWNSTATE_OVERVIEW_MODE=1
 
     local body_file
-    body_file=$(mktemp "/tmp/sysmaint_overview_body.XXXXXX")
+    body_file=$(mktemp "/tmp/knownstate_overview_body.XXXXXX")
 
     {
-        run_module_section "SYSTEM HEALTH" "$SYSMAINT_ROOT/modules/health/health_check.sh"
-        run_module_section "BOOT & KERNEL ANALYSIS" "$SYSMAINT_ROOT/modules/boot/boot_audit.sh"
-        run_module_section "NETWORK HEALTH" "$SYSMAINT_ROOT/modules/network/network_audit.sh"
-        run_module_section "STORAGE AUDIT" "$SYSMAINT_ROOT/modules/storage/storage_audit.sh"
-        run_module_section "SECURITY BASELINE" "$SYSMAINT_ROOT/modules/security/security_audit.sh"
-        run_module_section "PACKAGE AUDIT" "$SYSMAINT_ROOT/modules/packages/package_audit.sh"
-        run_module_section "MAINTENANCE AUDIT" "$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh"
-        run_module_section "HARDWARE & THERMAL" "$SYSMAINT_ROOT/modules/hardware/hardware_audit.sh"
+        run_module_section "SYSTEM HEALTH" "$KNOWNSTATE_ROOT/modules/health/health_check.sh"
+        run_module_section "BOOT & KERNEL ANALYSIS" "$KNOWNSTATE_ROOT/modules/boot/boot_audit.sh"
+        run_module_section "NETWORK HEALTH" "$KNOWNSTATE_ROOT/modules/network/network_audit.sh"
+        run_module_section "STORAGE AUDIT" "$KNOWNSTATE_ROOT/modules/storage/storage_audit.sh"
+        run_module_section "SECURITY BASELINE" "$KNOWNSTATE_ROOT/modules/security/security_audit.sh"
+        run_module_section "PACKAGE AUDIT" "$KNOWNSTATE_ROOT/modules/packages/package_audit.sh"
+        run_module_section "MAINTENANCE AUDIT" "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_audit.sh"
+        run_module_section "HARDWARE & THERMAL" "$KNOWNSTATE_ROOT/modules/hardware/hardware_audit.sh"
         printf '\n============================================================\n'
         printf '  MODULE: BASELINE & TREND ANALYSIS\n'
         printf '============================================================\n'
-        python3 "$SYSMAINT_ROOT/lib/baseline_engine.py" record "$shared_findings"
+        python3 "$KNOWNSTATE_ROOT/lib/baseline_engine.py" record "$shared_findings"
 
         printf '\n============================================================\n'
         printf '  MODULE: SOFTWARE & PERSISTENCE DRIFT\n'
         printf '============================================================\n'
-        python3 "$SYSMAINT_ROOT/lib/drift_engine.py" record "$shared_findings"
+        python3 "$KNOWNSTATE_ROOT/lib/drift_engine.py" record "$shared_findings"
 
-        if [[ -f "$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh" ]]; then
-            run_module_section "ENVIRONMENT & DIAGNOSTICS" "$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh"
+        if [[ -f "$KNOWNSTATE_ROOT/modules/diagnostics/diagnostics.sh" ]]; then
+            run_module_section "ENVIRONMENT & DIAGNOSTICS" "$KNOWNSTATE_ROOT/modules/diagnostics/diagnostics.sh"
         fi
     } > "$body_file"
 
     local counts_line overall_status c_pass c_info c_notice c_warn c_crit c_act
-    counts_line=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$shared_findings" "$SYSMAINT_CATALOG_FILE")
+    counts_line=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-overview counts "$shared_findings" "$KNOWNSTATE_CATALOG_FILE")
     IFS=$'\t' read -r overall_status c_pass c_info c_notice c_warn c_crit c_act <<< "$counts_line"
 
     local summary_counts
     summary_counts="$c_pass Passed | $c_info Info | $c_notice Notice | $c_warn Warnings | $c_crit Critical | $c_act Actionable"
 
     local priority_block diagnostics_block
-    priority_block=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview priority "$shared_findings" "$SYSMAINT_CATALOG_FILE")
-    diagnostics_block=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview diagnostics "$shared_findings" "$SYSMAINT_CATALOG_FILE")
+    priority_block=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-overview priority "$shared_findings" "$KNOWNSTATE_CATALOG_FILE")
+    diagnostics_block=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-overview diagnostics "$shared_findings" "$KNOWNSTATE_CATALOG_FILE")
 
-    if [[ "$SYSMAINT_TERMINAL_DETAIL" == "full" ]]; then
+    if [[ "$KNOWNSTATE_TERMINAL_DETAIL" == "full" ]]; then
         compose_overview_report "$report_file" "$body_file" "$overall_status" \
             "$summary_counts" "$priority_block" "$diagnostics_block" \
             | tee "$report_file"
@@ -160,23 +160,23 @@ generate_overview() {
             "$summary_counts" "$priority_block" "$diagnostics_block" \
             > "$report_file"
 
-        sysmaint_render_digest "$SYSMAINT_TERMINAL_DETAIL" \
-            "$shared_findings" "$report_file" "SYSMAINT OVERVIEW" \
-            "sysmaint overview --full"
+        knownstate_render_digest "$KNOWNSTATE_TERMINAL_DETAIL" \
+            "$shared_findings" "$report_file" "KNOWNSTATE OVERVIEW" \
+            "knownstate overview --full"
     fi
 
-    sysmaint_notify_report "overview" "$shared_findings" "$report_file"
+    knownstate_notify_report "overview" "$shared_findings" "$report_file"
 
     rm -f -- "$shared_findings" "$body_file"
-    unset SYSMAINT_SHARED_FINDINGS_FILE
+    unset KNOWNSTATE_SHARED_FINDINGS_FILE
     log_write "INFO" "Generated overview report: $report_file"
 
-    sysmaint_prune_reports "overview"
+    knownstate_prune_reports "overview"
 
     # Opt-in Level 1 automation: never modify disk unless explicitly enabled.
     if [[ "${AUTO_CLEAN_EXPIRED_REPORTS:-false}" == "true" ]]; then
         section "Automatic Level 1 Report Retention Cleanup"
-        if ! bash "$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" \
+        if ! bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh" \
             clean-reports --auto; then
             warning "Automatic report retention cleanup failed."
         fi
@@ -199,7 +199,7 @@ for argument in "$@"; do
             overview_detail="quiet"
             ;;
         --notify)
-            SYSMAINT_NOTIFY_REQUESTED=1
+            KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         run|diff)
             overview_subcommand="$argument"
@@ -209,13 +209,13 @@ for argument in "$@"; do
             ;;
         *)
             error "Unknown overview subcommand: $argument"
-            info "Usage: sysmaint overview [run|diff] [--full|--quiet] [--notify]"
+            info "Usage: knownstate overview [run|diff] [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
 done
 
-SYSMAINT_TERMINAL_DETAIL="$overview_detail"
+KNOWNSTATE_TERMINAL_DETAIL="$overview_detail"
 
 case "${overview_subcommand:-run}" in
     run)
@@ -225,6 +225,6 @@ case "${overview_subcommand:-run}" in
         compare_reports
         ;;
     help)
-        info "Usage: sysmaint overview [run|diff] [--full|--quiet] [--notify]"
+        info "Usage: knownstate overview [run|diff] [--full|--quiet] [--notify]"
         ;;
 esac
