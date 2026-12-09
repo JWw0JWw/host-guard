@@ -17,8 +17,8 @@ _knownstate() {
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
     commands="help version test selftest health boot network storage \
-hardware duplicates backup security packages diagnostics timer maintenance \
-log overview trends changes investigate"
+hardware duplicates backup security packages diagnostics doctor timer \
+maintenance log overview trends changes investigate"
     reports="overview health boot network storage security packages \
 maintenance hardware duplicates"
     timer_actions="status enable disable interval reset notify help"
@@ -55,6 +55,10 @@ clean-reports update-index upgrade help"
             ;;
         overview)
             COMPREPLY=( $(compgen -W "diff run help" -- "$cur") )
+            return 0
+            ;;
+        doctor)
+            COMPREPLY=( $(compgen -W "help" -- "$cur") )
             return 0
             ;;
         duplicates)

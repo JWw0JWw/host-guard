@@ -77,6 +77,7 @@ Knownstate/
 │   ├── security/security_audit.sh    # UID 0, UFW, AppArmor, /tmp perms, security updates, drift & world-writable paths
 │   ├── packages/package_audit.sh     # dpkg/APT consistency, held packages, DEB/Snap/Flatpak counts
 │   ├── diagnostics/diagnostics.sh    # Hardware & OS environment inventory
+│   ├── doctor/doctor.sh              # Read-only runtime, shell, config, timer & utility readiness check
 │   ├── maintenance/
 │   │   ├── maintenance_audit.sh      # Reclaimable space & pending update audit (compact/full/quiet)
 │   │   └── maintenance_actions.sh    # Catalog-driven Detect -> Resolve -> Verify cleanup/upgrade actions
@@ -152,6 +153,7 @@ The v0.7.0 milestone covers three report-automation features: toggleable `system
 4. **GitHub Release Readiness:**
    - Eliminate host-specific hardcoded paths or usernames in tracked defaults (derive paths from `$KNOWNSTATE_ROOT` / `$HOME`), maintain a clear `README.md` with installation, quickstart, configuration, and safety-model documentation, and keep terminal formatting crisp and consistent across all commands.
    - Public release assets are `README.md`, the MIT `LICENSE`, `scripts/install.sh`, and `scripts/knownstate-completion.bash`; host-specific values belong only in the gitignored `config/local.conf`, which is loaded immediately after `config/settings.conf`. The installer is unprivileged, refuses unrelated symlink/file collisions, never edits shell profiles or `/usr/local/bin`, and can be exercised safely under a temporary `HOME`. Timer commands reject root and preflight the unprivileged systemd user manager before writing units.
+   - `knownstate doctor` is the first-run readiness check. It reports the Bash/Python runtime, the resolved checkout and runtime-directory write access, `PATH` and Bash completion, `config/settings.conf` plus the optional `config/local.conf`, catalog validation, the `systemd` user manager and notifications, and the core/optional utilities (naming the audit module that uses each optional tool). It is read-only, saves no report, exits `0`/`1`/`2`, and never prompts for `sudo`.
 
 ---
 

@@ -65,6 +65,7 @@ Available commands:
     security      Read-only security baseline audit (--full|--quiet)
     packages      Read-only package inventory and database audit (--full|--quiet)
     diagnostics   Read-only system hardware and environment inventory
+    doctor        Read-only environment and readiness check for this host
     timer         Manage scheduled systemd user report timers and notifications
     maintenance   Run maintenance audit (--full|--quiet) or action (clean-cache, autoremove, etc.)
     log           Display maintenance log
@@ -78,6 +79,7 @@ Examples:
 
     knownstate help
     knownstate version
+    knownstate doctor
     knownstate test
     knownstate health
     knownstate boot
@@ -247,6 +249,10 @@ case "${1:-help}" in
 
     diagnostics)
         bash "$KNOWNSTATE_ROOT/modules/diagnostics/diagnostics.sh" "${@:2}"
+        ;;
+
+    doctor)
+        bash "$KNOWNSTATE_ROOT/modules/doctor/doctor.sh" "${@:2}"
         ;;
 
     timer)

@@ -20,6 +20,7 @@ Knownstate
 │   ├── common.txt
 │   ├── diagnostic_catalog.txt
 │   ├── diagnostics.txt
+│   ├── doctor.txt
 │   ├── drift_engine.txt
 │   ├── duplicate_scan.txt
 │   ├── feature_request.txt
@@ -73,6 +74,8 @@ Knownstate
 │   │   └── boot_audit.sh
 │   ├── diagnostics/
 │   │   └── diagnostics.sh
+│   ├── doctor/
+│   │   └── doctor.sh
 │   ├── hardware/
 │   │   └── hardware_audit.sh
 │   ├── health/
@@ -106,4 +109,4 @@ Knownstate
 └── tests/
     └── test_structure.sh
 
-28 directories, 78 files
+29 directories, 80 files

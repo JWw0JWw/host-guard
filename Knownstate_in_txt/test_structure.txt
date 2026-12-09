@@ -108,6 +108,8 @@ check_file "$ROOT/modules/network/network_audit.sh"
 check_file "$ROOT/modules/storage/storage_audit.sh"
 check_file "$ROOT/modules/storage/duplicate_scan.py"
 check_file "$ROOT/modules/diagnostics/diagnostics.sh"
+check_file "$ROOT/modules/doctor/doctor.sh"
+check_syntax "$ROOT/modules/doctor/doctor.sh"
 check_file "$ROOT/modules/packages/package_audit.sh"
 check_file "$ROOT/modules/security/security_audit.sh"
 check_file "$ROOT/modules/hardware/hardware_audit.sh"
@@ -688,6 +690,7 @@ fi
 # pipefail parity for the remaining scripts.
 for script in "$ROOT/modules/investigate/investigate.sh" \
               "$ROOT/modules/overview/overview.sh" \
+              "$ROOT/modules/doctor/doctor.sh" \
               "$ROOT/modules/hardware/hardware_audit.sh" \
               "$ROOT/modules/backup/backup.sh" \
               "$ROOT/modules/maintenance/maintenance_actions.sh" \
@@ -832,6 +835,23 @@ if (( timer_help_status == 0 )) && (( timer_usage_status == 2 )) \
     pass "timer help exits 0 and invalid input exits 2"
 else
     fail "timer CLI exit-code contract is broken"
+fi
+
+doctor_help_status=0
+bash "$ROOT/knownstate" doctor --help >/dev/null 2>&1 || doctor_help_status=$?
+doctor_bad_status=0
+bash "$ROOT/knownstate" doctor --bogus >/dev/null 2>&1 || doctor_bad_status=$?
+doctor_run_status=0
+bash "$ROOT/knownstate" doctor >/dev/null 2>&1 || doctor_run_status=$?
+if (( doctor_help_status == 0 )) && (( doctor_bad_status == 2 )) \
+    && (( doctor_run_status == 0 )) \
+    && grep -q 'modules/doctor/doctor.sh' "$ROOT/knownstate" \
+    && grep -q 'doctor' "$ROOT/scripts/knownstate-completion.bash" \
+    && grep -q 'doctor/doctor.sh' "$ROOT/AGENTS.md" \
+    && grep -q '^## Setup check' "$ROOT/README.md"; then
+    pass "Doctor is registered, completed, documented, and follows the exit-code contract"
+else
+    fail "Doctor routing, completion, documentation, or exit codes are missing"
 fi
 
 check_file "$ROOT/lib/report_retention.py"
