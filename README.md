@@ -123,6 +123,7 @@ compatibility alias that points at `knownstate`. The alias remains until v1.0.
 ## Quickstart
 
 ```bash
+knownstate doctor               # first-run setup & readiness check
 knownstate overview              # all read-only audits, compact digest
 knownstate overview --full       # stream the complete saved report
 knownstate overview --quiet      # counts and report path only
@@ -145,6 +146,27 @@ Every report-writing command saves its complete report under `reports/` and
 prints a compact digest. Add `--full` for the complete report or `--quiet` for
 counts and the saved path. `--notify` requests a one-time desktop notification
 on a manual run.
+
+## Setup check
+
+Run the read-only doctor before the first audit, or when a command fails:
+
+```bash
+./knownstate doctor
+```
+
+It checks the Bash and Python versions, the resolved checkout and
+runtime-directory write access (`reports/`, `snapshots/`, `logs/`, `backups/`),
+`knownstate` on `PATH` and Bash completion, `config/settings.conf` plus an
+optional `config/local.conf`, catalog validation, the `systemd` user manager and
+desktop notifications, and the core and optional system tools. A missing
+optional tool names the audit module that skips it (for example `sensors` for
+`hardware` thermal readings).
+
+The last block prints `Ready`, `Optional missing`, and `Action needed` counts. It
+exits `0` when the core runtime is usable, `1` when Python 3, catalog validation,
+or a runtime directory fails, and `2` for invalid usage. No check modifies system
+state or prompts for `sudo`.
 
 ## Sample Output
 
@@ -258,6 +280,9 @@ shows the scheduled activation.
 default and classifies duplicates into Tier 1 (same filename or download copy),
 Tier 2 (cross-directory), and Tier 3 (hidden/system path). `--clean` is an
 interactive Level 2 action that previews each group and keeps one verified copy.
+
+`doctor` is not a report module: it is a read-only setup check that saves no
+report and exits `0`/`1`/`2`.
 
 ## Exit codes and severity
 

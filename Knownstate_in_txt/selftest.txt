@@ -2503,6 +2503,91 @@ PY
 }
 
 # ------------------------------------------------------------
+# 23. Doctor environment & readiness check
+# ------------------------------------------------------------
+
+test_doctor_command() {
+    section "23. Doctor Environment & Readiness Check"
+
+    local script="$KNOWNSTATE_ROOT/modules/doctor/doctor.sh"
+    local cli="$KNOWNSTATE_ROOT/knownstate"
+    local output status sandbox fakebin tool target reports_dir
+
+    status=0
+    output=$(bash "$script" 2>&1) || status=$?
+    if (( status == 0 )) && [[ "$output" == *"DOCTOR SUMMARY"* ]] \
+        && [[ "$output" == *"Ready"* ]] && [[ "$output" == *"Action needed"* ]]; then
+        record_pass "doctor reports this host and exits 0 when core requirements pass"
+    else
+        record_fail "doctor failed on a healthy host (exit $status)"
+    fi
+
+    status=0
+    output=$(bash "$cli" doctor --help 2>&1) || status=$?
+    if (( status == 0 )) && [[ "$output" == *"KNOWNSTATE DOCTOR"* ]]; then
+        record_pass "doctor --help prints usage and exits 0"
+    else
+        record_fail "doctor --help did not exit 0 with usage"
+    fi
+
+    status=0
+    bash "$cli" doctor --bogus >/dev/null 2>&1 || status=$?
+    if (( status == 2 )); then
+        record_pass "doctor rejects unknown arguments with exit 2"
+    else
+        record_fail "doctor invalid argument exited $status instead of 2"
+    fi
+
+    sandbox=$(mktemp -d "/tmp/knownstate_doctor.XXXXXX")
+    fakebin="$sandbox/bin"
+    mkdir -p "$fakebin"
+    for tool in bash dirname readlink date mkdir python3 id cat; do
+        target=$(command -v "$tool" 2>/dev/null || true)
+        [[ -n "$target" ]] && ln -s "$target" "$fakebin/$tool"
+    done
+
+    status=0
+    output=$(PATH="$fakebin" bash "$script" 2>&1) || status=$?
+    if (( status == 0 )) \
+        && [[ "$output" == *"Optional utility missing: sensors"* ]] \
+        && [[ "$output" == *"hardware thermal readings"* ]] \
+        && [[ "$output" == *"Optional utility missing: smartctl"* ]] \
+        && [[ "$output" == *"Optional utility missing: ufw"* ]] \
+        && [[ "$output" == *"Optional utility missing: aa-status"* ]] \
+        && [[ "$output" == *"Optional utility missing: notify-send"* ]]; then
+        record_pass "doctor degrades cleanly when optional utilities are absent"
+    else
+        record_fail "doctor missing-optional handling is incomplete (exit $status)"
+    fi
+
+    printf '{ broken json\n' > "$sandbox/broken.json"
+    status=0
+    output=$(KNOWNSTATE_DOCTOR_CATALOG="$sandbox/broken.json" bash "$script" 2>&1) || status=$?
+    if (( status == 1 )) && [[ "$output" == *"Diagnostic catalog validation failed"* ]]; then
+        record_pass "doctor exits 1 when catalog validation fails"
+    else
+        record_fail "doctor did not fail on a broken catalog (exit $status)"
+    fi
+
+    if (( EUID != 0 )); then
+        reports_dir="$sandbox/readonly-reports"
+        mkdir -p "$reports_dir"
+        chmod 500 "$reports_dir"
+        status=0
+        output=$(KNOWNSTATE_REPORTS_DIR="$reports_dir" bash "$script" 2>&1) || status=$?
+        chmod 700 "$reports_dir"
+        if (( status == 1 )) \
+            && [[ "$output" == *"Runtime directory not writable: reports"* ]]; then
+            record_pass "doctor exits 1 when a runtime directory is not writable"
+        else
+            record_fail "doctor did not fail on an unwritable runtime directory (exit $status)"
+        fi
+    fi
+
+    rm -rf -- "$sandbox"
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
 
@@ -2529,6 +2614,7 @@ test_report_timers
 test_report_retention
 test_report_notifications
 test_public_release_portability
+test_doctor_command
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"
