@@ -1,15 +1,19 @@
 # AGENTS.md — Knownstate (`knownstate`) Engineering Guide
 
 - **Tech Stack:** Bash (`#!/usr/bin/env bash`) and Python 3 (standard library only — zero external `pip` or `.venv` dependencies)
-- **Project Stage:** Pre-Release Polishing, Refinement & Public GitHub Release Preparation (**v0.7.0**)
+- **Project Stage:** **Live Public Release** — `Knownstate v0.7.0` is published on GitHub at `JWw0JWw/knownstate`, and `main` is protected. Post-release refinement and hardening continue on feature branches (**v0.7.0**)
 
 ---
 
 ## Workflow Rules for All AI Agents
-1. **Start of Session:** Always read `PROGRESS.md` and run `git status` before making any edits.
-2. **Project-Local Skills:** Follow the project-specific rules in `.agents/skills/` (`ubuntu-sys-tool`, `cli-polish`, `safe-refactor`, `c-python-bridge`) whenever modifying scripts, Python engines, CLI flags, or tests. Keep `.agents/` listed in `.gitignore` so `sync_txt_mirror.sh` does not encounter `SKILL.md` basename collisions.
-3. **Context Efficiency:** Use `git diff` to inspect recent changes instead of re-reading entire directories unless needed.
-4. **Handoff / Checkpoint:** Whenever the user says `"checkpoint"` or before ending a session, update `PROGRESS.md` with:
+1. **Start of Session:** Always read `PROGRESS.md` and run `git status` before making any edits. Note the current branch, and do not do work on a branch that belongs to another task.
+2. **Branching & Public-Repo Discipline:** `Knownstate` is public at `JWw0JWw/knownstate` and `main` is protected, so `main` history is shared and reviewed.
+   - **Never commit directly to `main`.** Create or switch to a dedicated branch before you make any edit: `feat/<name>` for a new capability, `polish/<name>` for refinement, documentation or ergonomics, or `fix/<name>` for a defect. One task per branch.
+   - Leave commit, push, tag, and release steps to the user unless they ask for them, and say which branch you worked on at the end of the session.
+   - **Treat every change as public-facing.** Every change must keep full regression coverage (Section 7), clean and current documentation (`README.md`, `AGENTS.md`, `PROGRESS.md`), and **zero personal paths, usernames, hostnames, or host-specific mount UUIDs** in tracked files. Host-specific values belong only in the gitignored `config/local.conf`.
+3. **Project-Local Skills:** Follow the project-specific rules in `.agents/skills/` (`ubuntu-sys-tool`, `cli-polish`, `safe-refactor`, `c-python-bridge`) whenever modifying scripts, Python engines, CLI flags, or tests. Keep `.agents/` listed in `.gitignore` so `sync_txt_mirror.sh` does not encounter `SKILL.md` basename collisions.
+4. **Context Efficiency:** Use `git diff` to inspect recent changes instead of re-reading entire directories unless needed.
+5. **Handoff / Checkpoint:** Whenever the user says `"checkpoint"` or before ending a session, update `PROGRESS.md` with:
    - What was just completed
    - Which files were modified
    - Any active bugs or blockers
@@ -22,7 +26,7 @@
 ## 1. Project Identity, Core Philosophy & Release Goals
 `Knownstate` (`knownstate`, currently **v0.7.0**) is a lightweight, transparent Linux system-health monitoring, diagnostic, and controlled-remediation toolkit targeting Ubuntu/Debian-based systems.
 
-The toolkit has completed its core feature roadmap (Phases 1–9), including all 11 report modules (`health`, `boot`, `network`, `storage`, `hardware`, `security`, `packages`, `diagnostics`, `maintenance`, `investigate`, `overview`) with compact terminal digests and toggleable `systemd` user report schedules (`knownstate timer ...`), and is now in its **v0.7.0 pre-release polishing stage** ahead of **public release on GitHub**. Every change made to this repository must uphold four core principles:
+The toolkit has completed its core feature roadmap (Phases 1–9), including all 11 report modules (`health`, `boot`, `network`, `storage`, `hardware`, `security`, `packages`, `diagnostics`, `maintenance`, `investigate`, `overview`) with compact terminal digests and toggleable `systemd` user report schedules (`knownstate timer ...`). **`Knownstate v0.7.0` is live and public on GitHub at `JWw0JWw/knownstate`**, with branch protection on `main`, so every later change is a change to a published project: it must pass the Section 7 release gates, stay portable, and be documented for public users. Every change made to this repository must uphold four core principles:
 
 1. **Read-Only Audits by Default:** Audit modules (`health`, `boot`, `network`, `storage`, `hardware`, `security`, `packages`, `maintenance` audit, `diagnostics`, `investigate`, `trends`, `changes`, `overview`) must **never** modify system state, alter permissions, or require interactive `sudo` prompts during routine inspection.
 2. **Diagnostic-First Reporting:** A warning is a detection, not an automatic diagnosis. Every non-`PASS` finding must map to a stable `KNOWNSTATE_*` Finding ID in `config/diagnostic_catalog.json` so `knownstate` can dynamically generate exact, context-aware investigation commands and compact terminal digests.
@@ -149,10 +153,15 @@ The v0.7.0 milestone covers three report-automation features: toggleable `system
 ---
 
 ## 7. Mandatory Verification & Maintenance Workflow
-Before considering any task complete, agents **must** run and pass:
-1. `python3 lib/findings_engine.py validate-catalog config/diagnostic_catalog.json` (whenever catalog entries are modified).
-2. `knownstate selftest` (verifies required files, `bash -n`, `py_compile`, JSON catalog schema, cross-module `KNOWNSTATE_*` ID registration, contracts, and module behavior).
-3. `bash tests/test_structure.sh` (verifies structural assertions, CLI command registration, `pipefail` hygiene, and non-destructive argument guards).
-4. Whenever new files, commands, settings, or maintenance actions are added, update `tests/test_structure.sh` and `modules/selftest/selftest.sh` to cover them, including dual retention (selftest section 20), notifications (section 21), and public-release portability/ergonomics (section 22).
-5. Update `PROGRESS.md` and run `bash scripts/sync_txt_mirror.sh` (followed by `bash scripts/sync_txt_mirror.sh --check`) so `Knownstate_in_txt/` and `docs/Knownstate_Tree.txt` remain current.
-6. CI (`.github/workflows/ci.yml`) mirrors these gates on every push and pull request, including both suites inside a relocated non-Git `git archive` export.
+Before considering any task complete, agents **must** run and pass all five release gates on their feature branch. A failing gate blocks the task, and the result must be reported with real counts.
+
+1. **Catalog validation (when catalog entries are modified):** `python3 lib/findings_engine.py validate-catalog config/diagnostic_catalog.json` must exit `0` and report the expected entry count.
+2. **Self-test:** `./knownstate selftest` must pass every check (required files, executable bits, `bash -n`, `py_compile`, JSON catalog schema, cross-module `KNOWNSTATE_*` ID registration, contracts, and module behavior). Every added feature, flag, setting, or fix must come with new unit or sandbox assertions in `modules/selftest/selftest.sh`, not just a manual probe.
+3. **Structural suite:** `bash tests/test_structure.sh` must pass every check (structural assertions, CLI command registration, `pipefail` hygiene, non-destructive argument guards, portability literals, and the `0`/`1`/`2` exit-code contract).
+4. **Mirror sync:** `bash scripts/sync_txt_mirror.sh` must run, and then `bash scripts/sync_txt_mirror.sh --check` must exit `0`, so `Knownstate_in_txt/` and `docs/Knownstate_Tree.txt` match the tracked tree.
+5. **Relocated non-Git smoke check and diff hygiene:** export the committed tree with `git archive HEAD | tar -x -C "$(mktemp -d)"` into a temporary directory **outside** the repository, confirm the extract has no `.git`, then run `./knownstate selftest` and `bash tests/test_structure.sh` inside it (both must pass and print their non-Git skip note). `git diff --check` must also be clean, with no whitespace errors or conflict markers.
+
+Supporting rules:
+- Whenever new files, commands, settings, or maintenance actions are added, update `tests/test_structure.sh` and `modules/selftest/selftest.sh` to cover them, including dual retention (selftest section 20), notifications (section 21), and public-release portability/ergonomics (section 22).
+- Update `PROGRESS.md` at every checkpoint (Workflow Rule 5) so the next session knows what changed, what is blocked, and the exact next step.
+- CI (`.github/workflows/ci.yml`) mirrors these gates on every push and pull request, including both suites inside a relocated non-Git `git archive` export. CI is a backstop for the branches that reach GitHub, never a substitute for running the gates locally before the pull request.
