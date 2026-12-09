@@ -27,11 +27,8 @@ REPORT_RETENTION_DAYS="${REPORT_RETENTION_DAYS:-30}"
 # `help` stays valid because `knownstate maintenance help` forwards it here.
 while (( $# > 0 )); do
     case "$1" in
-        --full)
-            KNOWNSTATE_TERMINAL_DETAIL="full"
-            ;;
-        --quiet)
-            KNOWNSTATE_TERMINAL_DETAIL="quiet"
+        --full|--quiet|--json)
+            knownstate_resolve_terminal_detail "${1#--}" || exit 2
             ;;
         --notify)
             KNOWNSTATE_NOTIFY_REQUESTED=1
@@ -43,6 +40,7 @@ KNOWNSTATE MAINTENANCE AUDIT
 Usage:
     knownstate maintenance
     knownstate maintenance audit
+    knownstate maintenance audit --json
     knownstate maintenance audit --full
     knownstate maintenance audit --quiet
     knownstate maintenance audit --notify
@@ -53,7 +51,7 @@ HELP
             ;;
         *)
             error "Unexpected maintenance audit arguments: $*"
-            info "Usage: knownstate maintenance [audit] [--full|--quiet] [--notify]"
+            info "Usage: knownstate maintenance [audit] [--json|--full|--quiet] [--notify]"
             exit 2
             ;;
     esac

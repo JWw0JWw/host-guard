@@ -875,6 +875,103 @@ def validate_catalog(catalog_path: Path) -> int:
     return 0
 
 
+TOOL_VERSION = "0.7.0"
+JSON_SCHEMA_VERSION = "1.0"
+
+
+def json_finding_payload(finding: Finding, catalog: Dict[str, dict]) -> dict:
+    entry = catalog.get(finding.finding_id, {})
+    remediation = entry.get("remediation") or {}
+    level = remediation_level(remediation) if remediation else None
+    command = None
+
+    if remediation and level is not None and level <= ACTIONABLE_MAX_LEVEL:
+        resolved = substitute_placeholders(
+            remediation.get("command") or "", finding.context
+        )
+        command = resolved or None
+
+    return {
+        "timestamp": finding.timestamp,
+        "module": finding.module,
+        "severity": finding.severity,
+        "id": finding.finding_id,
+        "title": entry.get("title", ""),
+        "category": entry.get("category", ""),
+        "message": finding.message,
+        "evidence": finding.evidence,
+        "context": dict(sorted(finding.context.items())),
+        "actionable": is_actionable(finding, catalog),
+        "remediation_level": level,
+        "remediation_command": command,
+        "investigate_command": f"knownstate investigate {finding.finding_id}",
+    }
+
+
+def json_module_summary(
+    findings: List[Finding],
+    catalog: Dict[str, dict],
+) -> List[dict]:
+    modules: List[dict] = []
+
+    for name in sorted({finding.module for finding in findings}):
+        module_findings = [f for f in findings if f.module == name]
+        counts = compute_counts(module_findings, catalog)
+        modules.append(
+            {
+                "module": name,
+                "passed": counts["PASS"],
+                "info": counts["INFO"],
+                "notice": counts["NOTICE"],
+                "warn": counts["WARN"],
+                "critical": counts["CRITICAL"],
+                "actionable": counts["ACTIONABLE"],
+            }
+        )
+
+    return modules
+
+
+def render_json(
+    findings_path: Path,
+    catalog_path: Path,
+    report_path: str,
+    command_name: str,
+    multi_module: bool = False,
+) -> str:
+    """Render a deterministic machine-readable snapshot of a saved report."""
+
+    catalog = load_catalog(catalog_path)
+    findings = load_findings(findings_path)
+    counts = compute_counts(findings, catalog)
+
+    ordered = sorted(
+        findings,
+        key=lambda f: (-f.rank, f.module, f.finding_id, f.timestamp),
+    )
+
+    document = {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "tool": "knownstate",
+        "version": TOOL_VERSION,
+        "command": command_name,
+        "overall_status": determine_overall_status(counts),
+        "counts": {
+            "passed": counts["PASS"],
+            "info": counts["INFO"],
+            "notice": counts["NOTICE"],
+            "warn": counts["WARN"],
+            "critical": counts["CRITICAL"],
+            "actionable": counts["ACTIONABLE"],
+        },
+        "report_path": report_path,
+        "modules": json_module_summary(findings, catalog) if multi_module else [],
+        "findings": [json_finding_payload(finding, catalog) for finding in ordered],
+    }
+
+    return json.dumps(document, indent=2, ensure_ascii=False)
+
+
 def main() -> int:
     cli_args = list(sys.argv)
     cli_args.pop(0)
@@ -882,8 +979,8 @@ def main() -> int:
     if not cli_args:
         print(
             "Usage: findings_engine.py (render-module | render-overview | "
-            "render-digest | render-investigate | get-remediation | "
-            "validate-catalog) ...",
+            "render-digest | render-json | render-investigate | "
+            "get-remediation | validate-catalog) ...",
             file=sys.stderr,
         )
         return 2
@@ -936,6 +1033,36 @@ def main() -> int:
             print(f"Unknown digest mode: {mode}", file=sys.stderr)
             return 2
         print(render_digest(mode, f_path, c_path, report_path, title, hint))
+        return 0
+
+    if command == "render-json":
+        if len(cli_args) < 4:
+            print(
+                "Usage: findings_engine.py render-json FINDINGS_FILE "
+                "CATALOG_FILE REPORT_PATH COMMAND [--multi-module]",
+                file=sys.stderr,
+            )
+            return 2
+        f_path = Path(cli_args.pop(0))
+        c_path = Path(cli_args.pop(0))
+        report_path = cli_args.pop(0)
+        command_name = cli_args.pop(0)
+        multi_module = False
+        if cli_args:
+            option = cli_args.pop(0)
+            if option != "--multi-module" or cli_args:
+                print(
+                    "Usage: findings_engine.py render-json FINDINGS_FILE "
+                    "CATALOG_FILE REPORT_PATH COMMAND [--multi-module]",
+                    file=sys.stderr,
+                )
+                return 2
+            multi_module = True
+        print(
+            render_json(
+                f_path, c_path, report_path, command_name, multi_module
+            )
+        )
         return 0
 
     if command == "render-investigate":
