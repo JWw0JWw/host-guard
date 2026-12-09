@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Report Timer Engine
 # File: lib/timer_engine.py
-# Version: 0.7.0
+# Version: 0.8.0
 # Validates report intervals and renders unprivileged systemd
 # user units for scheduled reports. Writes to stdout only.
 # ============================================================

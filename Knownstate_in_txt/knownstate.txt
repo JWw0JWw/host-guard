@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Linux System Maintenance Toolkit
 # Main command interface
-# Version: 0.7.0
+# Version: 0.8.0
 # ============================================================
 
 set -o nounset
@@ -36,7 +36,7 @@ if [[ ! -f "$KNOWNSTATE_CONFIG" ]]; then
 fi
 knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
-KNOWNSTATE_VERSION="0.7.0"
+KNOWNSTATE_VERSION="0.8.0"
 
 # ------------------------------------------------------------
 # Help

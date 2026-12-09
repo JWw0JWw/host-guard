@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Boot, Kernel & System Failure Audit Module
 # File: modules/boot/boot_audit.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # Read-only analysis of boot timing, categorized kernel faults,
 # categorized boot-journal errors, and crashes.
 # ============================================================

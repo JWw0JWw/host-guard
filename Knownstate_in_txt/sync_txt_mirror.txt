@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Plain-Text Mirror & Repository Tree Sync
 # File: scripts/sync_txt_mirror.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # Mirrors every tracked shell, Python, JSON, config and markdown
 # file (plus the knownstate entrypoint) into
 # Knownstate_in_txt/ as .txt files, prunes stale mirrors,
@@ -26,7 +26,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 
 # The tree header is the project name, not the checkout directory name, so
-# `--check` stays stable in a renamed clone, a GitHub `-0.7.0` release tarball
+# `--check` stays stable in a renamed clone, a GitHub `-0.8.0` release tarball
 # extract, or any other directory outside $HOME/Knownstate.
 REPO_NAME="Knownstate"
 

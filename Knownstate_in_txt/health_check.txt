@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - System Health Audit Module
 # File: modules/health/health_check.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # Read-only system health and baseline diagnostics
 # ============================================================
 

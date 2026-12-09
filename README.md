@@ -7,7 +7,7 @@
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero%20(Bash%20%2B%20Python%203)-success)](#requirements)
 
 Lightweight, read-first Linux health auditing, baseline drift detection, and
-guarded remediation. Version **0.7.0**.
+guarded remediation. Version **0.8.0**.
 
 > Renamed from `sysmaint`. The old command name still works as an alias and will be removed at v1.0.
 

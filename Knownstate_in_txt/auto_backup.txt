@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Automated External SSD Backup Runner
 # File: modules/backup/auto_backup.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # ============================================================
 
 set -o nounset
