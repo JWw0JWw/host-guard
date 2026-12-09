@@ -2195,6 +2195,7 @@ test_report_notifications() {
     settings="$sandbox/settings.conf"
     mkdir -p "$units"
     cp "$KNOWNSTATE_ROOT/config/settings.conf" "$settings"
+    settings_before=$(sha256sum "$settings" | cut -d' ' -f1)
     printf '[Service]\nExecStart=/usr/bin/true\n' \
         > "$units/knownstate-report-health.service"
     before_hash=$(sha256sum "$units/knownstate-report-health.service" | cut -d' ' -f1)
@@ -2205,10 +2206,11 @@ test_report_notifications() {
         bash "$timers" notify on >/dev/null 2>&1 || status=$?
     after_hash=$(sha256sum "$units/knownstate-report-health.service" | cut -d' ' -f1)
     if (( status == 0 )) \
-        && grep -q '^TIMER_NOTIFY_ENABLED=true' "$settings" \
+        && grep -q '^TIMER_NOTIFY_ENABLED=true' "$sandbox/local.conf" \
+        && [[ "$(sha256sum "$settings" | cut -d' ' -f1)" == "$settings_before" ]] \
         && [[ -f "$units/knownstate-report-health.service.d/notify.conf" ]] \
         && [[ "$before_hash" == "$after_hash" ]]; then
-        record_pass "timer notify on adds a drop-in without regenerating units"
+        record_pass "timer notify on persists local.conf and adds a drop-in"
     else
         record_fail "timer notify on did not reconcile the drop-in safely"
     fi
@@ -2228,9 +2230,10 @@ test_report_notifications() {
         KNOWNSTATE_SETTINGS_FILE="$settings" \
         bash "$timers" notify off >/dev/null 2>&1 || status=$?
     if (( status == 0 )) \
-        && grep -q '^TIMER_NOTIFY_ENABLED=false' "$settings" \
+        && grep -q '^TIMER_NOTIFY_ENABLED=false' "$sandbox/local.conf" \
+        && [[ "$(sha256sum "$settings" | cut -d' ' -f1)" == "$settings_before" ]] \
         && [[ ! -e "$units/knownstate-report-health.service.d/notify.conf" ]]; then
-        record_pass "timer notify off removes the drop-in"
+        record_pass "timer notify off removes the drop-in and keeps settings.conf intact"
     else
         record_fail "timer notify off did not remove the drop-in"
     fi
@@ -2359,6 +2362,41 @@ PY
         record_pass "shell, Python, and timer readers all honor local.conf precedence"
     else
         record_fail "local.conf did not override settings.conf for one or more readers"
+    fi
+
+    # The notify preference is host-specific: it creates, appends to, or
+    # rewrites local.conf only, and never edits the tracked settings.conf.
+    notify_dir="$sandbox/notify"
+    mkdir -p "$notify_dir"
+    printf 'APT_CACHE_WARN_MB=111\nTIMER_NOTIFY_ENABLED=false\n' \
+        > "$notify_dir/settings.conf"
+    notify_hash=$(sha256sum "$notify_dir/settings.conf" | cut -d' ' -f1)
+
+    status=0
+    python3 "$KNOWNSTATE_ROOT/lib/timer_engine.py" set-notify \
+        --settings "$notify_dir/settings.conf" on >/dev/null 2>&1 || status=$?
+    created=1
+    (( status == 0 )) || created=0
+    grep -qx 'TIMER_NOTIFY_ENABLED=true' "$notify_dir/local.conf" || created=0
+    grep -q '^# Local host overrides' "$notify_dir/local.conf" || created=0
+    [[ "$(sha256sum "$notify_dir/settings.conf" | cut -d' ' -f1)" == "$notify_hash" ]] \
+        || created=0
+
+    printf 'ALLOWED_EXTERNAL_PORTS="5353"\n' > "$notify_dir/local.conf"
+    status=0
+    python3 "$KNOWNSTATE_ROOT/lib/timer_engine.py" set-notify \
+        --settings "$notify_dir/settings.conf" off >/dev/null 2>&1 || status=$?
+    appended=1
+    (( status == 0 )) || appended=0
+    grep -qx 'TIMER_NOTIFY_ENABLED=false' "$notify_dir/local.conf" || appended=0
+    grep -qx 'ALLOWED_EXTERNAL_PORTS="5353"' "$notify_dir/local.conf" || appended=0
+    [[ "$(sha256sum "$notify_dir/settings.conf" | cut -d' ' -f1)" == "$notify_hash" ]] \
+        || appended=0
+
+    if (( created == 1 )) && (( appended == 1 )); then
+        record_pass "timer notify creates or appends local.conf and never rewrites settings.conf"
+    else
+        record_fail "timer notify touched settings.conf or skipped the local override"
     fi
 
     fake="$sandbox/fakebin"

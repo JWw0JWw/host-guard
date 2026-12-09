@@ -890,9 +890,10 @@ fi
 
 if grep -q 'notify)' "$ROOT/modules/timers/report_timers.sh" \
     && grep -q 'set-notify' "$ROOT/lib/timer_engine.py" \
+    && grep -q 'with_name("local.conf")' "$ROOT/lib/timer_engine.py" \
     && grep -q 'Environment=KNOWNSTATE_TIMER_NOTIFY=1' "$ROOT/modules/timers/report_timers.sh" \
     && grep -q 'notify_dropin' "$ROOT/modules/timers/report_timers.sh"; then
-    pass "Timer notify updates settings and reconciles systemd drop-ins"
+    pass "Timer notify persists local.conf and reconciles systemd drop-ins"
 else
     fail "Timer notification toggle or drop-in handling is missing"
 fi
@@ -983,6 +984,7 @@ values, _warnings = report_retention.load_settings(sys.argv[2])
 print(values.get("REPORT_RETENTION_DAYS"))
 PY
 )
+local_hash=$(sha256sum "$local_tmp/settings.conf" | cut -d' ' -f1)
 notify_status=0
 python3 "$ROOT/lib/timer_engine.py" set-notify \
     --settings "$local_tmp/settings.conf" off >/dev/null 2>&1 || notify_status=$?
@@ -990,12 +992,47 @@ if [[ "$local_values" == "0" ]] && (( notify_status == 0 )) \
     && grep -qx 'REPORT_RETENTION_DAYS=0' "$local_tmp/local.conf" \
     && grep -qx 'TIMER_NOTIFY_ENABLED=false' "$local_tmp/local.conf" \
     && grep -qx 'REPORT_RETENTION_DAYS=30' "$local_tmp/settings.conf" \
-    && grep -qx 'TIMER_NOTIFY_ENABLED=false' "$local_tmp/settings.conf"; then
+    && grep -qx 'TIMER_NOTIFY_ENABLED=false' "$local_tmp/settings.conf" \
+    && [[ "$(sha256sum "$local_tmp/settings.conf" | cut -d' ' -f1)" == "$local_hash" ]]; then
     pass "local.conf overrides settings.conf for Python readers and timer notify"
 else
     fail "local.conf is not the highest-precedence override layer"
 fi
 rm -rf -- "$local_tmp"
+
+# The notify toggle is host-specific: it must create or extend local.conf and
+# leave the tracked settings.conf byte-for-byte at TIMER_NOTIFY_ENABLED=false.
+create_dir=$(mktemp -d)
+printf 'REPORT_RETENTION_DAYS=30\nTIMER_NOTIFY_ENABLED=false\n' > "$create_dir/settings.conf"
+create_hash=$(sha256sum "$create_dir/settings.conf" | cut -d' ' -f1)
+create_status=0
+python3 "$ROOT/lib/timer_engine.py" set-notify \
+    --settings "$create_dir/settings.conf" on >/dev/null 2>&1 || create_status=$?
+created_ok=1
+(( create_status == 0 )) || created_ok=0
+grep -qx 'TIMER_NOTIFY_ENABLED=true' "$create_dir/local.conf" || created_ok=0
+grep -q '^# Local host overrides' "$create_dir/local.conf" || created_ok=0
+[[ "$(sha256sum "$create_dir/settings.conf" | cut -d' ' -f1)" == "$create_hash" ]] || created_ok=0
+
+append_dir=$(mktemp -d)
+printf 'TIMER_NOTIFY_ENABLED=false\n' > "$append_dir/settings.conf"
+append_hash=$(sha256sum "$append_dir/settings.conf" | cut -d' ' -f1)
+printf 'ALLOWED_EXTERNAL_PORTS="5353"\n' > "$append_dir/local.conf"
+append_status=0
+python3 "$ROOT/lib/timer_engine.py" set-notify \
+    --settings "$append_dir/settings.conf" on >/dev/null 2>&1 || append_status=$?
+appended_ok=1
+(( append_status == 0 )) || appended_ok=0
+grep -qx 'TIMER_NOTIFY_ENABLED=true' "$append_dir/local.conf" || appended_ok=0
+grep -qx 'ALLOWED_EXTERNAL_PORTS="5353"' "$append_dir/local.conf" || appended_ok=0
+[[ "$(sha256sum "$append_dir/settings.conf" | cut -d' ' -f1)" == "$append_hash" ]] || appended_ok=0
+
+if (( created_ok == 1 )) && (( appended_ok == 1 )); then
+    pass "timer notify writes local.conf only and never edits settings.conf"
+else
+    fail "timer notify rewrote settings.conf or failed to create/append local.conf"
+fi
+rm -rf -- "$create_dir" "$append_dir"
 
 if grep -q 'EUID == 0' "$ROOT/modules/timers/report_timers.sh" \
     && grep -q 'require_user_manager' "$ROOT/modules/timers/report_timers.sh" \
