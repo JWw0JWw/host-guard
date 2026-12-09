@@ -54,9 +54,11 @@ Scheduled runs execute with --quiet and save their full report
     under reports/ exactly like a manual run.
 
 Notifications:
-    `timer notify on|off` updates TIMER_NOTIFY_ENABLED and writes
-    or removes a systemd drop-in for existing timer services, so
-    notifications can be toggled without regenerating units.
+    `timer notify on|off` saves TIMER_NOTIFY_ENABLED in the
+    gitignored config/local.conf (the tracked settings.conf keeps
+    its portable default) and writes or removes a systemd drop-in
+    for existing timer services, so notifications can be toggled
+    without regenerating units.
     Scheduled runs notify only while enabled; a manual run can
     request one notification with --notify.
 
@@ -455,12 +457,14 @@ reset_report_timer() {
 
 notify_status() {
     local enabled="${TIMER_NOTIFY_ENABLED:-false}"
-    local count
+    local count local_config
 
     count=$(notify_dropin_count)
+    local_config="$(dirname -- "$KNOWNSTATE_CONFIG")/local.conf"
 
     section "KNOWNSTATE SCHEDULED REPORT NOTIFICATIONS"
-    info "Setting      : $enabled ($KNOWNSTATE_CONFIG)"
+    info "Setting      : $enabled"
+    info "Persisted in : $local_config"
     if command_exists notify-send; then
         info "notify-send  : $(command -v notify-send)"
     else
@@ -501,7 +505,7 @@ notify_timer_toggle() {
 
     if ! python3 "$TIMER_ENGINE" set-notify \
         --settings "$KNOWNSTATE_CONFIG" "$value" >/dev/null; then
-        error "Unable to update TIMER_NOTIFY_ENABLED in $KNOWNSTATE_CONFIG"
+        error "Unable to save TIMER_NOTIFY_ENABLED beside $KNOWNSTATE_CONFIG"
         exit 1
     fi
     TIMER_NOTIFY_ENABLED="$enabled"

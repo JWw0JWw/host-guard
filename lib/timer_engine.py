@@ -167,24 +167,25 @@ def set_notify(settings_path: str, value: str) -> int:
 
     enabled = "true" if normalized == "on" else "false"
 
-    # local.conf wins at runtime. Update an existing override there instead
-    # of changing a base value that would be shadowed; never create it here.
-    path = base
-    local = base.with_name("local.conf")
-    if local.is_file():
-        try:
-            local_text = local.read_text(encoding="utf-8")
-        except OSError as exc:
-            print(f"ERROR: unable to read {local}: {exc}", file=sys.stderr)
-            return 1
-        if re.search(r"^TIMER_NOTIFY_ENABLED=", local_text, re.MULTILINE):
-            path = local
+    # The preference is host-specific, so it always lives in the gitignored
+    # sibling local.conf. The tracked settings.conf keeps its portable
+    # default and is never rewritten by this command.
+    path = base.with_name("local.conf")
 
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    except OSError as exc:
-        print(f"ERROR: unable to read {path}: {exc}", file=sys.stderr)
-        return 1
+    if path.is_file():
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            mode = stat.S_IMODE(path.stat().st_mode)
+        except OSError as exc:
+            print(f"ERROR: unable to read {path}: {exc}", file=sys.stderr)
+            return 1
+    else:
+        lines = [
+            "# Local host overrides. This file is intentionally ignored by git.\n",
+            "# Copy values here instead of changing portable tracked defaults.\n",
+            "\n",
+        ]
+        mode = 0o644
 
     pattern = re.compile(r"^TIMER_NOTIFY_ENABLED=.*$")
     replaced = False
@@ -202,7 +203,6 @@ def set_notify(settings_path: str, value: str) -> int:
 
     temporary = None
     try:
-        mode = stat.S_IMODE(path.stat().st_mode)
         descriptor, temporary = tempfile.mkstemp(
             prefix=f".{path.name}.",
             dir=str(path.parent),

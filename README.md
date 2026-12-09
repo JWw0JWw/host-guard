@@ -306,8 +306,10 @@ expression.
 
 Timer units live in `~/.config/systemd/user/knownstate-report-<report>.{service,timer}`.
 Scheduled services run with `--quiet`, so their reports match manual runs.
-Notifications are toggled through `TIMER_NOTIFY_ENABLED` and a service drop-in;
-existing `.service` units are never regenerated.
+Notifications are toggled through `TIMER_NOTIFY_ENABLED` and a service drop-in.
+The toggle is saved in `config/local.conf`, so the tracked `config/settings.conf`
+keeps `TIMER_NOTIFY_ENABLED=false`. Existing `.service` units are never
+regenerated.
 
 `knownstate timer` must not run through `sudo`/root. Run it as your normal desktop
 user. In headless or broken D-Bus sessions the command fails cleanly before
@@ -339,9 +341,10 @@ knownstate maintenance clean-reports --auto
 
 ## Desktop notifications
 
-Desktop notifications are off by default (`TIMER_NOTIFY_ENABLED=false`). Scheduled
-runs notify only while enabled; manual report commands notify only with
-`--notify`. The first report of a type establishes a baseline, and later
+Desktop notifications are off by default (`TIMER_NOTIFY_ENABLED=false`).
+`knownstate timer notify on|off` saves the preference in `config/local.conf`, so
+the tracked default never changes. Scheduled runs notify only while enabled;
+manual report commands notify only with `--notify`. The first report of a type establishes a baseline, and later
 notifications show only new `NOTICE`/`WARN`/`CRITICAL` findings.
 
 `notify-send` is optional. On a headless/SSH session, a missing `notify-send`, or
