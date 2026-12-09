@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - System Health Audit Module
+# KNOWNSTATE - System Health Audit Module
 # File: modules/health/health_check.sh
 # Version: 0.7.0
 # Read-only system health and baseline diagnostics
@@ -11,12 +11,12 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="$KNOWNSTATE_ROOT/config/settings.conf"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 DISK_WARN_PERCENT="${DISK_WARN_PERCENT:-80}"
 DISK_CRIT_PERCENT="${DISK_CRIT_PERCENT:-90}"
@@ -27,28 +27,28 @@ MEM_CRIT_PERCENT="${MEM_CRIT_PERCENT:-95}"
 SWAP_WARN_PERCENT="${SWAP_WARN_PERCENT:-50}"
 
 # Tests source this module to exercise helpers without a full audit run.
-if [[ -n "${SYSMAINT_HEALTH_NO_AUTORUN:-}" ]]; then
+if [[ -n "${KNOWNSTATE_HEALTH_NO_AUTORUN:-}" ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
 while (( $# > 0 )); do
     case "$1" in
         --full)
-            SYSMAINT_TERMINAL_DETAIL="full"
+            KNOWNSTATE_TERMINAL_DETAIL="full"
             ;;
         --quiet)
-            SYSMAINT_TERMINAL_DETAIL="quiet"
+            KNOWNSTATE_TERMINAL_DETAIL="quiet"
             ;;
         --notify)
-            SYSMAINT_NOTIFY_REQUESTED=1
+            KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         help|-h|--help)
-            info "Usage: sysmaint health [--full|--quiet] [--notify]"
+            info "Usage: knownstate health [--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected health arguments: $*"
-            info "Usage: sysmaint health [--full|--quiet] [--notify]"
+            info "Usage: knownstate health [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -83,7 +83,7 @@ check_disk_space() {
 
     if [[ -z "$usage_raw" || ! "$usage_raw" =~ ^[0-9]+$ ]]; then
         error "Unable to determine root filesystem usage."
-        record_finding "CRITICAL" "SYSMAINT_DISK_SPACE_UNKNOWN" \
+        record_finding "CRITICAL" "KNOWNSTATE_DISK_SPACE_UNKNOWN" \
             "Unable to determine root filesystem usage" "" ""
         return
     fi
@@ -92,17 +92,17 @@ check_disk_space() {
 
     if (( usage_raw >= DISK_CRIT_PERCENT )); then
         error "Root filesystem usage is critical (${usage_raw}%)."
-        record_finding "CRITICAL" "SYSMAINT_DISK_SPACE_CRITICAL" \
+        record_finding "CRITICAL" "KNOWNSTATE_DISK_SPACE_CRITICAL" \
             "Root filesystem usage is ${usage_raw}% (threshold ${DISK_CRIT_PERCENT}%)" \
             "df -P / reported ${usage_raw}%" ""
     elif (( usage_raw >= DISK_WARN_PERCENT )); then
         warning "Root filesystem usage is elevated (${usage_raw}%)."
-        record_finding "WARN" "SYSMAINT_DISK_SPACE_HIGH" \
+        record_finding "WARN" "KNOWNSTATE_DISK_SPACE_HIGH" \
             "Root filesystem usage is ${usage_raw}% (threshold ${DISK_WARN_PERCENT}%)" \
             "df -P / reported ${usage_raw}%" ""
     else
         success "Root filesystem capacity is healthy (${usage_raw}% used)."
-        record_finding "PASS" "SYSMAINT_DISK_SPACE_OK" \
+        record_finding "PASS" "KNOWNSTATE_DISK_SPACE_OK" \
             "Root filesystem usage is ${usage_raw}%" "" ""
     fi
 }
@@ -126,17 +126,17 @@ check_inodes() {
 
     if (( inode_raw >= INODE_CRIT_PERCENT )); then
         error "Root inode usage is critical (${inode_raw}%)."
-        record_finding "CRITICAL" "SYSMAINT_INODE_CRITICAL" \
+        record_finding "CRITICAL" "KNOWNSTATE_INODE_CRITICAL" \
             "Root inode usage is ${inode_raw}% (threshold ${INODE_CRIT_PERCENT}%)" \
             "df -Pi / reported ${inode_raw}%" ""
     elif (( inode_raw >= INODE_WARN_PERCENT )); then
         warning "Root inode usage is elevated (${inode_raw}%)."
-        record_finding "WARN" "SYSMAINT_INODE_HIGH" \
+        record_finding "WARN" "KNOWNSTATE_INODE_HIGH" \
             "Root inode usage is ${inode_raw}% (threshold ${INODE_WARN_PERCENT}%)" \
             "df -Pi / reported ${inode_raw}%" ""
     else
         success "Filesystem inode usage is healthy (${inode_raw}% used)."
-        record_finding "PASS" "SYSMAINT_INODE_OK" \
+        record_finding "PASS" "KNOWNSTATE_INODE_OK" \
             "Root inode usage is ${inode_raw}%" "" ""
     fi
 }
@@ -158,17 +158,17 @@ check_memory() {
 
         if (( mem_used_pct >= MEM_CRIT_PERCENT )); then
             error "Physical memory usage is critical (${mem_used_pct}%)."
-            record_finding "CRITICAL" "SYSMAINT_MEMORY_CRITICAL" \
+            record_finding "CRITICAL" "KNOWNSTATE_MEMORY_CRITICAL" \
                 "Physical memory usage is ${mem_used_pct}%" \
                 "MemAvailable=${mem_avail}kB / MemTotal=${mem_total}kB" ""
         elif (( mem_used_pct >= MEM_WARN_PERCENT )); then
             warning "Physical memory usage is high (${mem_used_pct}%)."
-            record_finding "WARN" "SYSMAINT_MEMORY_HIGH" \
+            record_finding "WARN" "KNOWNSTATE_MEMORY_HIGH" \
                 "Physical memory usage is ${mem_used_pct}%" \
                 "MemAvailable=${mem_avail}kB / MemTotal=${mem_total}kB" ""
         else
             success "Physical memory usage is normal (${mem_used_pct}%)."
-            record_finding "PASS" "SYSMAINT_MEMORY_OK" \
+            record_finding "PASS" "KNOWNSTATE_MEMORY_OK" \
                 "Physical memory usage is ${mem_used_pct}%" "" ""
         fi
     fi
@@ -183,12 +183,12 @@ check_memory() {
 
         if (( swap_used_pct >= SWAP_WARN_PERCENT )); then
             warning "Swap utilization is elevated (${swap_used_pct}%)."
-            record_finding "WARN" "SYSMAINT_SWAP_HIGH" \
+            record_finding "WARN" "KNOWNSTATE_SWAP_HIGH" \
                 "Swap space utilization is ${swap_used_pct}%" \
                 "SwapFree=${swap_free}kB / SwapTotal=${swap_total}kB" ""
         else
             success "Swap utilization is normal (${swap_used_pct}%)."
-            record_finding "PASS" "SYSMAINT_SWAP_OK" \
+            record_finding "PASS" "KNOWNSTATE_SWAP_OK" \
                 "Swap space utilization is ${swap_used_pct}%" "" ""
         fi
     else
@@ -222,7 +222,7 @@ check_services() {
 
     if (( total_failed == 0 )); then
         success "All system and user systemd units are healthy (0 failed)."
-        record_finding "PASS" "SYSMAINT_SERVICE_OK" \
+        record_finding "PASS" "KNOWNSTATE_SERVICE_OK" \
             "All system and user systemd units are healthy" "" ""
         return
     fi
@@ -232,7 +232,7 @@ check_services() {
     for unit in "${sys_failed[@]}"; do
         [[ -z "$unit" ]] && continue
         warning "  Failed system unit: $unit"
-        record_finding "WARN" "SYSMAINT_SERVICE_FAILURE" \
+        record_finding "WARN" "KNOWNSTATE_SERVICE_FAILURE" \
             "Systemd unit failed: $unit" \
             "systemctl --failed listed $unit" \
             "UNIT=$unit"
@@ -241,7 +241,7 @@ check_services() {
     for unit in "${usr_failed[@]}"; do
         [[ -z "$unit" ]] && continue
         warning "  Failed user unit: $unit"
-        record_finding "WARN" "SYSMAINT_SERVICE_FAILURE" \
+        record_finding "WARN" "KNOWNSTATE_SERVICE_FAILURE" \
             "User systemd unit failed: $unit" \
             "systemctl --user --failed listed $unit" \
             "UNIT=--user $unit"
@@ -259,12 +259,12 @@ check_reboot_status() {
 
     if [[ -f /var/run/reboot-required ]]; then
         notice "System reboot is required to apply pending updates."
-        record_finding "NOTICE" "SYSMAINT_REBOOT_REQUIRED" \
+        record_finding "NOTICE" "KNOWNSTATE_REBOOT_REQUIRED" \
             "System reboot required to apply updates" \
             "/var/run/reboot-required exists" ""
     else
         success "No pending system reboot required."
-        record_finding "PASS" "SYSMAINT_REBOOT_NOT_REQUIRED" \
+        record_finding "PASS" "KNOWNSTATE_REBOOT_NOT_REQUIRED" \
             "No pending system reboot required" "" ""
     fi
 }
@@ -285,12 +285,12 @@ check_resource_pressure() {
     if awk -v l="$load_5m" -v c="$cores" 'BEGIN { exit !(l > c) }'; then
         warning "5-minute load average (${load_5m}) exceeds logical CPU cores (${cores})."
         ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu 2>/dev/null | head -n 6
-        record_finding "WARN" "SYSMAINT_CPU_LOAD_HIGH" \
+        record_finding "WARN" "KNOWNSTATE_CPU_LOAD_HIGH" \
             "5-minute load average (${load_5m}) exceeds logical CPU count (${cores})" \
             "load_5m=${load_5m}, cores=${cores}" ""
     else
         success "CPU load average is within normal core capacity (${load_5m} / ${cores} cores)."
-        record_finding "PASS" "SYSMAINT_CPU_LOAD_OK" \
+        record_finding "PASS" "KNOWNSTATE_CPU_LOAD_OK" \
             "CPU load average (${load_5m}) is within ${cores}-core capacity" "" ""
     fi
 
@@ -300,12 +300,12 @@ check_resource_pressure() {
     if (( zombie_count > 0 )); then
         warning "Detected ${zombie_count} defunct (zombie) process(es)."
         ps -eo pid,ppid,user,state,comm 2>/dev/null | awk '$4 ~ /^Z/ {print "  " $0}'
-        record_finding "WARN" "SYSMAINT_ZOMBIE_PROCESSES_FOUND" \
+        record_finding "WARN" "KNOWNSTATE_ZOMBIE_PROCESSES_FOUND" \
             "Detected ${zombie_count} defunct zombie process(es)" \
             "ps reported ${zombie_count} processes in Z state" ""
     else
         success "No defunct zombie processes detected."
-        record_finding "PASS" "SYSMAINT_ZOMBIE_PROCESSES_NONE" \
+        record_finding "PASS" "KNOWNSTATE_ZOMBIE_PROCESSES_NONE" \
             "No defunct zombie processes detected" "" ""
     fi
 }
@@ -325,11 +325,11 @@ run_health_audit() {
     check_reboot_status
 }
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" == "1" ]]; then
     # overview.sh composes the master report; keep this capture unchanged.
     run_health_audit
     finalize_findings
 else
-    sysmaint_report_module "health" "SYSMAINT SYSTEM HEALTH AUDIT" \
-        run_health_audit "sysmaint health --full"
+    knownstate_report_module "health" "KNOWNSTATE SYSTEM HEALTH AUDIT" \
+        run_health_audit "knownstate health --full"
 fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Automated External SSD Backup Runner
+# KNOWNSTATE - Automated External SSD Backup Runner
 # File: modules/backup/auto_backup.sh
 # Version: 0.7.0
 # ============================================================
@@ -10,11 +10,11 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
-SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
+KNOWNSTATE_CONFIG="${KNOWNSTATE_SETTINGS_FILE:-$KNOWNSTATE_ROOT/config/settings.conf}"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 MOUNT="${BACKUP_MOUNT_DIR:-}"
 if [[ -z "$MOUNT" ]]; then
@@ -26,12 +26,12 @@ if ! mountpoint -q "$MOUNT"; then
     exit 0
 fi
 
-# A. Back up the SystemMaintenance repository (keeps 5 newest)
-SYS_DEST="$MOUNT/SysMaintBackups"
+# A. Back up the Knownstate repository (keeps 5 newest)
+SYS_DEST="$MOUNT/KnownstateBackups"
 mkdir -p "$SYS_DEST"
-if ! find "$SYS_DEST" -maxdepth 1 -type f -name "sysmaint-project-*.tar.gz" -mtime -7 | grep -q .; then
-    if "$SYSMAINT_ROOT/sysmaint" backup create "$SYS_DEST" project --yes; then
-        ls -1t "$SYS_DEST"/sysmaint-project-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r -I{} rm -f -- "{}" "{}.sha256" || true
+if ! find "$SYS_DEST" -maxdepth 1 -type f -name "knownstate-project-*.tar.gz" -mtime -7 | grep -q .; then
+    if "$KNOWNSTATE_ROOT/knownstate" backup create "$SYS_DEST" project --yes; then
+        ls -1t "$SYS_DEST"/knownstate-project-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r -I{} rm -f -- "{}" "{}.sha256" || true
     fi
 fi
 

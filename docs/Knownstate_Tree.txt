@@ -1,0 +1,104 @@
+Knownstate
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── .gitignore
+├── AGENTS.md
+├── Knownstate_in_txt/
+│   ├── AGENTS.txt
+│   ├── Knownstate_Tree.txt
+│   ├── PROGRESS.txt
+│   ├── README.txt
+│   ├── auto_backup.txt
+│   ├── backup.txt
+│   ├── baseline_engine.txt
+│   ├── boot_audit.txt
+│   ├── common.txt
+│   ├── diagnostic_catalog.txt
+│   ├── diagnostics.txt
+│   ├── drift_engine.txt
+│   ├── duplicate_scan.txt
+│   ├── findings_engine.txt
+│   ├── hardware_audit.txt
+│   ├── health_check.txt
+│   ├── install.txt
+│   ├── investigate.txt
+│   ├── knownstate-completion.txt
+│   ├── knownstate.txt
+│   ├── maintenance_actions.txt
+│   ├── maintenance_audit.txt
+│   ├── network_audit.txt
+│   ├── notify_engine.txt
+│   ├── overview.txt
+│   ├── package_audit.txt
+│   ├── report_retention.txt
+│   ├── report_timers.txt
+│   ├── security_audit.txt
+│   ├── selftest.txt
+│   ├── settings.txt
+│   ├── storage_audit.txt
+│   ├── sync_txt_mirror.txt
+│   ├── test_structure.txt
+│   └── timer_engine.txt
+├── LICENSE
+├── PROGRESS.md
+├── README.md
+├── backups/
+├── config/
+│   ├── diagnostic_catalog.json
+│   └── settings.conf
+├── docs/
+│   ├── Knownstate_Tree.txt
+│   └── Knownstate_path.txt
+├── knownstate
+├── lib/
+│   ├── baseline_engine.py
+│   ├── common.sh
+│   ├── drift_engine.py
+│   ├── findings_engine.py
+│   ├── notify_engine.py
+│   ├── report_retention.py
+│   └── timer_engine.py
+├── logs/
+├── modules/
+│   ├── backup/
+│   │   ├── auto_backup.sh
+│   │   └── backup.sh
+│   ├── boot/
+│   │   └── boot_audit.sh
+│   ├── diagnostics/
+│   │   └── diagnostics.sh
+│   ├── hardware/
+│   │   └── hardware_audit.sh
+│   ├── health/
+│   │   └── health_check.sh
+│   ├── investigate/
+│   │   └── investigate.sh
+│   ├── maintenance/
+│   │   ├── maintenance_actions.sh
+│   │   └── maintenance_audit.sh
+│   ├── network/
+│   │   └── network_audit.sh
+│   ├── overview/
+│   │   └── overview.sh
+│   ├── packages/
+│   │   └── package_audit.sh
+│   ├── security/
+│   │   └── security_audit.sh
+│   ├── selftest/
+│   │   └── selftest.sh
+│   ├── storage/
+│   │   ├── duplicate_scan.py
+│   │   └── storage_audit.sh
+│   └── timers/
+│       └── report_timers.sh
+├── reports/
+├── scripts/
+│   ├── install.sh
+│   ├── knownstate-completion.bash
+│   └── sync_txt_mirror.sh
+├── snapshots/
+└── tests/
+    └── test_structure.sh
+
+27 directories, 74 files

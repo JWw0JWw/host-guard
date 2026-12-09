@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # ============================================================
-# SYSMAINT - Software Inventory & Persistence Drift Engine
+# KNOWNSTATE - Software Inventory & Persistence Drift Engine
 # File: lib/drift_engine.py
 # Version: 0.7.0
 # ============================================================
@@ -17,12 +17,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
-# Resolve the checkout beside this file; SYSMAINT_ROOT wins when exported.
-SYSMAINT_ROOT = Path(
-    os.environ.get("SYSMAINT_ROOT") or Path(__file__).resolve().parent.parent
+# Resolve the checkout beside this file; KNOWNSTATE_ROOT wins when exported.
+KNOWNSTATE_ROOT = Path(
+    os.environ.get("KNOWNSTATE_ROOT") or Path(__file__).resolve().parent.parent
 )
-BASELINE_FILE = SYSMAINT_ROOT / "snapshots" / "software_baseline.json"
-SECURITY_BASELINE_FILE = SYSMAINT_ROOT / "snapshots" / "security_baseline.json"
+BASELINE_FILE = KNOWNSTATE_ROOT / "snapshots" / "software_baseline.json"
+SECURITY_BASELINE_FILE = KNOWNSTATE_ROOT / "snapshots" / "security_baseline.json"
 
 SECURITY_GROUPS = ("sudo", "admin")
 SECURITY_CONFIG_FILES = (
@@ -146,7 +146,7 @@ def analyze_drift(findings_path: Optional[Path] = None, update_baseline: bool = 
             f"[INFO] Tracked: {len(current['deb'])} DEB packages, "
             f"{len(current['snap'])} Snaps, {len(current['enabled_units'])} enabled units."
         )
-        append_finding(findings_path, "PASS", "SYSMAINT_DRIFT_NONE",
+        append_finding(findings_path, "PASS", "KNOWNSTATE_DRIFT_NONE",
                        "Initial software and persistence baseline recorded")
         return "\n".join(out)
 
@@ -176,7 +176,7 @@ def analyze_drift(findings_path: Optional[Path] = None, update_baseline: bool = 
 
     if change_count == 0:
         out.append("[PASS] No package, service, or cron changes detected since last baseline.")
-        append_finding(findings_path, "PASS", "SYSMAINT_DRIFT_NONE",
+        append_finding(findings_path, "PASS", "KNOWNSTATE_DRIFT_NONE",
                        "No software or persistence drift detected since last baseline")
     else:
         out.append(f"[NOTICE] Detected {change_count} software/persistence change(s) since baseline:")
@@ -197,7 +197,7 @@ def analyze_drift(findings_path: Optional[Path] = None, update_baseline: bool = 
         if cron_changed:
             out.append("  [Cron] Scheduled cron configuration changed")
 
-        append_finding(findings_path, "NOTICE", "SYSMAINT_DRIFT_DETECTED",
+        append_finding(findings_path, "NOTICE", "KNOWNSTATE_DRIFT_DETECTED",
                        f"Detected {change_count} software/persistence change(s) since {previous.get('timestamp')}",
                        f"DEB:+{len(deb_diff['added'])}/~{len(deb_diff['updated'])}/-{len(deb_diff['removed'])}, Units:+{len(added_units)}/-{len(removed_units)}")
 
@@ -288,13 +288,13 @@ def analyze_security_state() -> str:
 
         if current["groups"]:
             lines.append(
-                "PASS\tSYSMAINT_SECURITY_GROUPS_BASELINE\t"
+                "PASS\tKNOWNSTATE_SECURITY_GROUPS_BASELINE\t"
                 "Privileged-group baseline recorded\t"
                 f"{describe_groups(current['groups'])}"
             )
         if current["configs"]:
             lines.append(
-                "PASS\tSYSMAINT_SECURITY_CONFIG_BASELINE\t"
+                "PASS\tKNOWNSTATE_SECURITY_CONFIG_BASELINE\t"
                 "Critical configuration checksum baseline recorded\t"
                 f"{', '.join(sorted(current['configs']))}"
             )
@@ -313,13 +313,13 @@ def analyze_security_state() -> str:
     if previous_groups:
         if previous_groups == current["groups"]:
             lines.append(
-                "PASS\tSYSMAINT_SECURITY_GROUPS_OK\t"
+                "PASS\tKNOWNSTATE_SECURITY_GROUPS_OK\t"
                 "Privileged group membership matches baseline\t"
                 f"{describe_groups(current['groups'])}"
             )
         else:
             lines.append(
-                "WARN\tSYSMAINT_SECURITY_GROUP_DRIFT\t"
+                "WARN\tKNOWNSTATE_SECURITY_GROUP_DRIFT\t"
                 "Privileged group membership changed since baseline\t"
                 f"{group_drift_summary(previous_groups, current['groups'])}"
             )
@@ -332,13 +332,13 @@ def analyze_security_state() -> str:
         )
         if not changed:
             lines.append(
-                "PASS\tSYSMAINT_SECURITY_CONFIG_OK\t"
+                "PASS\tKNOWNSTATE_SECURITY_CONFIG_OK\t"
                 "Critical configuration checksums match baseline\t"
                 f"{', '.join(sorted(current['configs']))}"
             )
         else:
             lines.append(
-                "WARN\tSYSMAINT_SECURITY_CONFIG_DRIFT\t"
+                "WARN\tKNOWNSTATE_SECURITY_CONFIG_DRIFT\t"
                 "Critical configuration checksums changed since baseline\t"
                 f"changed or unreadable: {', '.join(changed)}"
             )

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Maintenance Audit Module
+# KNOWNSTATE - Maintenance Audit Module
 # File: modules/maintenance/maintenance_audit.sh
 # Version: 0.7.0
 # Read-only audit of reclaimable space and pending maintenance
@@ -11,12 +11,12 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="${KNOWNSTATE_SETTINGS_FILE:-$KNOWNSTATE_ROOT/config/settings.conf}"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 APT_CACHE_WARN_MB="${APT_CACHE_WARN_MB:-500}"
 JOURNAL_WARN_MB="${JOURNAL_WARN_MB:-500}"
@@ -24,28 +24,28 @@ TMP_FILE_AGE_DAYS="${TMP_FILE_AGE_DAYS:-7}"
 REPORT_RETENTION_DAYS="${REPORT_RETENTION_DAYS:-30}"
 
 # Reject unexpected arguments before any findings file or report is created.
-# `help` stays valid because `sysmaint maintenance help` forwards it here.
+# `help` stays valid because `knownstate maintenance help` forwards it here.
 while (( $# > 0 )); do
     case "$1" in
         --full)
-            SYSMAINT_TERMINAL_DETAIL="full"
+            KNOWNSTATE_TERMINAL_DETAIL="full"
             ;;
         --quiet)
-            SYSMAINT_TERMINAL_DETAIL="quiet"
+            KNOWNSTATE_TERMINAL_DETAIL="quiet"
             ;;
         --notify)
-            SYSMAINT_NOTIFY_REQUESTED=1
+            KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         help|-h|--help)
             cat <<'HELP'
-SYSMAINT MAINTENANCE AUDIT
+KNOWNSTATE MAINTENANCE AUDIT
 
 Usage:
-    sysmaint maintenance
-    sysmaint maintenance audit
-    sysmaint maintenance audit --full
-    sysmaint maintenance audit --quiet
-    sysmaint maintenance audit --notify
+    knownstate maintenance
+    knownstate maintenance audit
+    knownstate maintenance audit --full
+    knownstate maintenance audit --quiet
+    knownstate maintenance audit --notify
 
 Read-only audit of reclaimable space and pending updates.
 HELP
@@ -53,7 +53,7 @@ HELP
             ;;
         *)
             error "Unexpected maintenance audit arguments: $*"
-            info "Usage: sysmaint maintenance [audit] [--full|--quiet] [--notify]"
+            info "Usage: knownstate maintenance [audit] [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -83,12 +83,12 @@ check_apt_cache() {
 
     if (( cache_mb > APT_CACHE_WARN_MB )); then
         notice "APT cache exceeds ${APT_CACHE_WARN_MB} MB (${cache_mb} MB)."
-        record_finding "NOTICE" "SYSMAINT_APT_CACHE_LARGE" \
+        record_finding "NOTICE" "KNOWNSTATE_APT_CACHE_LARGE" \
             "APT package cache is ${cache_mb} MB (threshold ${APT_CACHE_WARN_MB} MB)" \
             "du -sm $cache_dir" ""
     else
         success "APT package cache size is within threshold (${cache_mb} MB)."
-        record_finding "PASS" "SYSMAINT_APT_CACHE_OK" \
+        record_finding "PASS" "KNOWNSTATE_APT_CACHE_OK" \
             "APT package cache size is within threshold (${cache_mb} MB)" "" ""
     fi
 }
@@ -109,12 +109,12 @@ check_autoremove_candidates() {
 
     if (( remv_count > 0 )); then
         notice "${remv_count} unused dependency package(s) eligible for autoremove."
-        record_finding "NOTICE" "SYSMAINT_AUTOREMOVE_CANDIDATES" \
+        record_finding "NOTICE" "KNOWNSTATE_AUTOREMOVE_CANDIDATES" \
             "${remv_count} unused dependency package(s) eligible for autoremove" \
             "apt-get -s autoremove reported ${remv_count} packages" ""
     else
         success "No orphaned packages eligible for autoremove."
-        record_finding "PASS" "SYSMAINT_AUTOREMOVE_NONE" \
+        record_finding "PASS" "KNOWNSTATE_AUTOREMOVE_NONE" \
             "No orphaned packages eligible for autoremove" "" ""
     fi
 }
@@ -135,12 +135,12 @@ check_pending_updates() {
 
     if (( upgradable_count > 0 )); then
         info "${upgradable_count} package upgrade(s) available."
-        record_finding "INFO" "SYSMAINT_UPDATES_AVAILABLE" \
+        record_finding "INFO" "KNOWNSTATE_UPDATES_AVAILABLE" \
             "${upgradable_count} pending package upgrade(s) available" \
             "apt list --upgradable" ""
     else
         success "All installed packages are up to date."
-        record_finding "PASS" "SYSMAINT_UPDATES_NONE" \
+        record_finding "PASS" "KNOWNSTATE_UPDATES_NONE" \
             "System packages are up to date" "" ""
     fi
 }
@@ -166,12 +166,12 @@ check_journal_usage() {
 
     if (( journal_mb > JOURNAL_WARN_MB )); then
         notice "Systemd journal usage exceeds ${JOURNAL_WARN_MB} MB (${journal_mb} MB)."
-        record_finding "NOTICE" "SYSMAINT_JOURNAL_SIZE_LARGE" \
+        record_finding "NOTICE" "KNOWNSTATE_JOURNAL_SIZE_LARGE" \
             "Systemd journal disk usage is ${journal_mb} MB (threshold ${JOURNAL_WARN_MB} MB)" \
             "du -sm $journal_dir" ""
     else
         success "Systemd journal disk usage is within limits (${journal_mb} MB)."
-        record_finding "PASS" "SYSMAINT_JOURNAL_SIZE_OK" \
+        record_finding "PASS" "KNOWNSTATE_JOURNAL_SIZE_OK" \
             "Systemd journal disk usage is within limits (${journal_mb} MB)" "" ""
     fi
 }
@@ -188,36 +188,36 @@ check_stale_temp_files() {
 
     if (( old_tmp_count > 0 )); then
         notice "Found ${old_tmp_count} temporary file(s) older than ${TMP_FILE_AGE_DAYS} days."
-        record_finding "NOTICE" "SYSMAINT_OLD_TMP_FILES" \
+        record_finding "NOTICE" "KNOWNSTATE_OLD_TMP_FILES" \
             "Found ${old_tmp_count} stale temporary file(s) older than ${TMP_FILE_AGE_DAYS} days" \
             "Scanned /tmp and /var/tmp" ""
     else
         success "No stale temporary files older than ${TMP_FILE_AGE_DAYS} days."
-        record_finding "PASS" "SYSMAINT_OLD_TMP_NONE" \
+        record_finding "PASS" "KNOWNSTATE_OLD_TMP_NONE" \
             "No stale temporary files exceed age threshold" "" ""
     fi
 }
 
 # ------------------------------------------------------------
-# Expired SysMaint report files
+# Expired Knownstate report files
 # ------------------------------------------------------------
 
 check_expired_reports() {
-    section "SysMaint Report Retention (age ${REPORT_RETENTION_DAYS}d + per-type caps)"
+    section "Knownstate Report Retention (age ${REPORT_RETENTION_DAYS}d + per-type caps)"
 
-    local report_dir="${SYSMAINT_REPORTS_DIR:-$SYSMAINT_ROOT/reports}"
+    local report_dir="${KNOWNSTATE_REPORTS_DIR:-$KNOWNSTATE_ROOT/reports}"
     if [[ ! -d "$report_dir" ]]; then
         info "Reports directory not created yet."
         return
     fi
 
     local expired_count="0"
-    if [[ -f "$SYSMAINT_RETENTION_ENGINE" ]] && command_exists python3; then
-        expired_count=$(python3 "$SYSMAINT_RETENTION_ENGINE" count \
+    if [[ -f "$KNOWNSTATE_RETENTION_ENGINE" ]] && command_exists python3; then
+        expired_count=$(python3 "$KNOWNSTATE_RETENTION_ENGINE" count \
             --reports-dir "$report_dir" \
             --all \
             --days "$REPORT_RETENTION_DAYS" \
-            --settings "$SYSMAINT_CONFIG" 2>/dev/null || printf '0')
+            --settings "$KNOWNSTATE_CONFIG" 2>/dev/null || printf '0')
     fi
 
     if [[ ! "$expired_count" =~ ^[0-9]+$ ]]; then
@@ -226,13 +226,13 @@ check_expired_reports() {
 
     if (( expired_count > 0 )); then
         notice "Found ${expired_count} report file(s) beyond age or per-type count retention."
-        record_finding "NOTICE" "SYSMAINT_EXPIRED_REPORTS" \
+        record_finding "NOTICE" "KNOWNSTATE_EXPIRED_REPORTS" \
             "Found ${expired_count} historical report(s) beyond age or per-type count retention" \
             "Directory: $report_dir; Age: ${REPORT_RETENTION_DAYS} days" ""
     else
-        success "All SysMaint reports are within age and per-type count retention."
-        record_finding "PASS" "SYSMAINT_EXPIRED_REPORTS_NONE" \
-            "All SysMaint reports are within age and per-type count retention" "" ""
+        success "All Knownstate reports are within age and per-type count retention."
+        record_finding "PASS" "KNOWNSTATE_EXPIRED_REPORTS_NONE" \
+            "All Knownstate reports are within age and per-type count retention" "" ""
     fi
 }
 
@@ -250,11 +250,11 @@ run_maintenance_audit() {
     check_expired_reports
 }
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" == "1" ]]; then
     # overview.sh composes the master report; keep this capture unchanged.
     run_maintenance_audit
     finalize_findings
 else
-    sysmaint_report_module "maintenance" "SYSMAINT MAINTENANCE AUDIT" \
-        run_maintenance_audit "sysmaint maintenance audit --full"
+    knownstate_report_module "maintenance" "KNOWNSTATE MAINTENANCE AUDIT" \
+        run_maintenance_audit "knownstate maintenance audit --full"
 fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Structural Test Suite
+# KNOWNSTATE - Structural Test Suite
 # File: tests/test_structure.sh
 # Version: 0.7.0
 # ============================================================
@@ -72,7 +72,7 @@ check_py_syntax() {
 check_command() {
     local command="$1"
 
-    if grep -qE "^[[:space:]]*${command}\\)" "$ROOT/sysmaint"; then
+    if grep -qE "^[[:space:]]*${command}\\)" "$ROOT/knownstate"; then
         pass "Main command registered: $command"
     else
         fail "Main command missing: $command"
@@ -91,11 +91,11 @@ check_action() {
     fi
 }
 
-printf '\nSYSMAINT STRUCTURAL TESTS v0.7.0\n'
+printf '\nKNOWNSTATE STRUCTURAL TESTS v0.7.0\n'
 printf '%s\n' "============================================================"
 
 # Required files.
-check_file "$ROOT/sysmaint"
+check_file "$ROOT/knownstate"
 check_file "$ROOT/lib/common.sh"
 check_file "$ROOT/lib/findings_engine.py"
 check_file "$ROOT/lib/baseline_engine.py"
@@ -121,13 +121,13 @@ check_file "$ROOT/modules/selftest/selftest.sh"
 check_file "$ROOT/tests/test_structure.sh"
 
 # Executable permissions.
-check_executable "$ROOT/sysmaint"
+check_executable "$ROOT/knownstate"
 check_executable "$ROOT/tests/test_structure.sh"
 
 # Bash syntax across all scripts.
 while IFS= read -r sh_file; do
     check_syntax "$sh_file"
-done < <(find "$ROOT" -maxdepth 3 \( -name '*.sh' -o -name 'sysmaint' \) -type f | sort)
+done < <(find "$ROOT" -maxdepth 3 \( -name '*.sh' -o -name 'knownstate' \) -type f | sort)
 
 # Python syntax across all Python modules.
 while IFS= read -r py_file; do
@@ -139,20 +139,20 @@ for command in test selftest health boot network storage hardware duplicates bac
     check_command "$command"
 done
 
-# sysmaint test must be a thin alias for selftest.
-if awk '/^[[:space:]]*test\)/,/;;/' "$ROOT/sysmaint" | grep -q 'modules/selftest/selftest.sh'; then
-    pass "sysmaint test aliases selftest"
+# knownstate test must be a thin alias for selftest.
+if awk '/^[[:space:]]*test\)/,/;;/' "$ROOT/knownstate" | grep -q 'modules/selftest/selftest.sh'; then
+    pass "knownstate test aliases selftest"
 else
-    fail "sysmaint test does not alias selftest"
+    fail "knownstate test does not alias selftest"
 fi
 
 # Version output must match the current release.
-version_output=$(bash "$ROOT/sysmaint" --version 2>/dev/null || true)
+version_output=$(bash "$ROOT/knownstate" --version 2>/dev/null || true)
 
-if [[ "$version_output" == "Sysmaint version 0.7.0" ]]; then
-    pass "sysmaint --version reports 0.7.0"
+if [[ "$version_output" == "Knownstate version 0.7.0" ]]; then
+    pass "knownstate --version reports 0.7.0"
 else
-    fail "sysmaint --version does not report 0.7.0"
+    fail "knownstate --version does not report 0.7.0"
 fi
 
 # Maintenance action registration.
@@ -161,13 +161,13 @@ for action in clean-cache autoremove journal-clean temp-clean clean-reports upda
 done
 
 # Unified findings engine investigation rendering.
-if python3 "$ROOT/lib/findings_engine.py" render-investigate SYSMAINT_APT_CACHE_LARGE >/dev/null 2>&1; then
+if python3 "$ROOT/lib/findings_engine.py" render-investigate KNOWNSTATE_APT_CACHE_LARGE >/dev/null 2>&1; then
     pass "Findings engine render-investigate supports catalog lookups"
 else
     fail "Findings engine render-investigate catalog lookup"
 fi
 
-if python3 "$ROOT/lib/findings_engine.py" render-investigate SYSMAINT_NOT_A_REAL_ID >/dev/null 2>&1; then
+if python3 "$ROOT/lib/findings_engine.py" render-investigate KNOWNSTATE_NOT_A_REAL_ID >/dev/null 2>&1; then
     fail "Findings engine render-investigate accepts unknown Finding ID"
 else
     pass "Findings engine render-investigate rejects unknown Finding ID"
@@ -201,7 +201,7 @@ else
 fi
 
 # Maintenance actions must read tier/verify metadata from the catalog engine.
-if python3 "$ROOT/lib/findings_engine.py" get-remediation SYSMAINT_EXPIRED_REPORTS >/dev/null 2>&1; then
+if python3 "$ROOT/lib/findings_engine.py" get-remediation KNOWNSTATE_EXPIRED_REPORTS >/dev/null 2>&1; then
     pass "Findings engine exposes catalog remediation metadata"
 else
     fail "Findings engine get-remediation unavailable"
@@ -220,14 +220,14 @@ else
     fail "Boot audit does not filter journalctl hint lines"
 fi
 
-if grep -q 'SYSMAINT_JOURNAL_ERRORS' "$ROOT/modules/health/health_check.sh"; then
+if grep -q 'KNOWNSTATE_JOURNAL_ERRORS' "$ROOT/modules/health/health_check.sh"; then
     fail "Health module duplicates boot journal categorization"
 else
     pass "Health module leaves journal categorization to boot audit"
 fi
 
-if grep -q 'DUPLICATE_SCAN_DIR' "$ROOT/sysmaint" \
-    && grep -q 'DUPLICATE_MIN_SIZE_MIB' "$ROOT/sysmaint"; then
+if grep -q 'DUPLICATE_SCAN_DIR' "$ROOT/knownstate" \
+    && grep -q 'DUPLICATE_MIN_SIZE_MIB' "$ROOT/knownstate"; then
     pass "Duplicate scan CLI honors DUPLICATE_* settings"
 else
     fail "Duplicate scan CLI ignores DUPLICATE_* settings"
@@ -276,13 +276,13 @@ with open(sys.argv[1], encoding="utf-8") as handle:
 
 print(
     catalog.get("findings", {})
-    .get("SYSMAINT_UPDATES_AVAILABLE", {})
+    .get("KNOWNSTATE_UPDATES_AVAILABLE", {})
     .get("default_severity", "")
 )
 PY
 )
 
-if grep -q 'record_finding "INFO" "SYSMAINT_UPDATES_AVAILABLE"' \
+if grep -q 'record_finding "INFO" "KNOWNSTATE_UPDATES_AVAILABLE"' \
     "$ROOT/modules/maintenance/maintenance_audit.sh" \
     && [[ "$updates_severity" == "INFO" ]]; then
     pass "Pending package upgrades are INFO, not a priority finding"
@@ -357,19 +357,19 @@ else
     fail "World-writable scan misses symlink or sticky-directory exclusions"
 fi
 
-for finding in SYSMAINT_KERNEL_MEMORY_PRESSURE SYSMAINT_KERNEL_STORAGE_ERRORS \
-    SYSMAINT_KERNEL_HARDWARE_ERRORS SYSMAINT_BOOT_MOUNT_ERRORS \
-    SYSMAINT_BOOT_UNIT_FAILURES SYSMAINT_JOURNAL_RECURRING_ERRORS \
-    SYSMAINT_NET_EXPOSED_PORT SYSMAINT_NET_NO_EXPOSED_PORTS \
-    SYSMAINT_SECURITY_UPDATES_PENDING SYSMAINT_SECURITY_UPDATES_NONE \
-    SYSMAINT_SECURITY_GROUPS_BASELINE SYSMAINT_SECURITY_GROUPS_OK \
-    SYSMAINT_SECURITY_GROUP_DRIFT     SYSMAINT_SECURITY_CONFIG_BASELINE \
-    SYSMAINT_SECURITY_CONFIG_OK SYSMAINT_SECURITY_CONFIG_DRIFT \
-    SYSMAINT_SECURITY_WORLD_WRITABLE_OK SYSMAINT_SECURITY_WORLD_WRITABLE \
-    SYSMAINT_THERMAL_OK SYSMAINT_THERMAL_HIGH SYSMAINT_THERMAL_CRITICAL \
-    SYSMAINT_THERMAL_UNAVAILABLE SYSMAINT_THERMAL_THROTTLE_NONE \
-    SYSMAINT_THERMAL_THROTTLE SYSMAINT_SMART_HEALTH_OK \
-    SYSMAINT_SMART_HEALTH_FAIL SYSMAINT_SMART_UNAVAILABLE; do
+for finding in KNOWNSTATE_KERNEL_MEMORY_PRESSURE KNOWNSTATE_KERNEL_STORAGE_ERRORS \
+    KNOWNSTATE_KERNEL_HARDWARE_ERRORS KNOWNSTATE_BOOT_MOUNT_ERRORS \
+    KNOWNSTATE_BOOT_UNIT_FAILURES KNOWNSTATE_JOURNAL_RECURRING_ERRORS \
+    KNOWNSTATE_NET_EXPOSED_PORT KNOWNSTATE_NET_NO_EXPOSED_PORTS \
+    KNOWNSTATE_SECURITY_UPDATES_PENDING KNOWNSTATE_SECURITY_UPDATES_NONE \
+    KNOWNSTATE_SECURITY_GROUPS_BASELINE KNOWNSTATE_SECURITY_GROUPS_OK \
+    KNOWNSTATE_SECURITY_GROUP_DRIFT     KNOWNSTATE_SECURITY_CONFIG_BASELINE \
+    KNOWNSTATE_SECURITY_CONFIG_OK KNOWNSTATE_SECURITY_CONFIG_DRIFT \
+    KNOWNSTATE_SECURITY_WORLD_WRITABLE_OK KNOWNSTATE_SECURITY_WORLD_WRITABLE \
+    KNOWNSTATE_THERMAL_OK KNOWNSTATE_THERMAL_HIGH KNOWNSTATE_THERMAL_CRITICAL \
+    KNOWNSTATE_THERMAL_UNAVAILABLE KNOWNSTATE_THERMAL_THROTTLE_NONE \
+    KNOWNSTATE_THERMAL_THROTTLE KNOWNSTATE_SMART_HEALTH_OK \
+    KNOWNSTATE_SMART_HEALTH_FAIL KNOWNSTATE_SMART_UNAVAILABLE; do
     if grep -q "\"$finding\"" "$ROOT/config/diagnostic_catalog.json"; then
         pass "Catalog registers $finding"
     else
@@ -409,7 +409,7 @@ else
     pass "Backup test-restore rejects a missing archive"
 fi
 
-if grep -q 'test-restore ARCHIVE' "$ROOT/sysmaint" \
+if grep -q 'test-restore ARCHIVE' "$ROOT/knownstate" \
     && grep -q 'test-restore ARCHIVE' "$ROOT/modules/backup/backup.sh"; then
     pass "CLI help documents backup test-restore"
 else
@@ -462,7 +462,7 @@ else
     fail "SMART health check may prompt for a sudo password"
 fi
 
-if grep -q 'SYSMAINT_SMART_UNAVAILABLE' "$ROOT/modules/hardware/hardware_audit.sh" \
+if grep -q 'KNOWNSTATE_SMART_UNAVAILABLE' "$ROOT/modules/hardware/hardware_audit.sh" \
     && grep -q 'Permission denied' "$ROOT/modules/hardware/hardware_audit.sh"; then
     pass "SMART permission failures are reported as unavailable"
 else
@@ -470,7 +470,7 @@ else
 fi
 
 if grep -q 'journal_has_entries' "$ROOT/modules/hardware/hardware_audit.sh" \
-    && grep -q 'SYSMAINT_THERMAL_UNAVAILABLE' \
+    && grep -q 'KNOWNSTATE_THERMAL_UNAVAILABLE' \
         "$ROOT/modules/hardware/hardware_audit.sh"; then
     pass "Failed or empty kernel logs are INFO, not a false no-throttling PASS"
 else
@@ -486,9 +486,9 @@ else
     fail "Hardware audit disk enumeration is incomplete or too broad"
 fi
 
-if grep -q 'record_finding "PASS" "SYSMAINT_SMART_HEALTH_OK"' \
+if grep -q 'record_finding "PASS" "KNOWNSTATE_SMART_HEALTH_OK"' \
         "$ROOT/modules/hardware/hardware_audit.sh" \
-    && grep -q 'record_finding "INFO" "SYSMAINT_SMART_UNAVAILABLE"' \
+    && grep -q 'record_finding "INFO" "KNOWNSTATE_SMART_UNAVAILABLE"' \
         "$ROOT/modules/hardware/hardware_audit.sh"; then
     pass "Each drive records its own SMART PASS/INFO finding"
 else
@@ -528,9 +528,9 @@ else
     pass "Skipped git mirror drift check (not a Git work tree)"
 fi
 
-if grep -qE '^[├└]── scripts/$' "$ROOT/docs/SystemMaintenance_Tree.txt" \
-    && grep -q 'sync_txt_mirror.sh' "$ROOT/docs/SystemMaintenance_Tree.txt" \
-    && grep -q 'SystemMaintenance_Tree.txt' "$ROOT/docs/SystemMaintenance_Tree.txt"; then
+if grep -qE '^[├└]── scripts/$' "$ROOT/docs/Knownstate_Tree.txt" \
+    && grep -q 'sync_txt_mirror.sh' "$ROOT/docs/Knownstate_Tree.txt" \
+    && grep -q 'Knownstate_Tree.txt' "$ROOT/docs/Knownstate_Tree.txt"; then
     pass "Repository tree lists the mirror sync helper and the tree copies"
 else
     fail "Repository tree omits the mirror sync helper or the tree copies"
@@ -574,13 +574,13 @@ if [[ -f "$ROOT/.github/workflows/ci.yml" ]] \
         "$ROOT/.github/workflows/ci.yml" \
     && grep -qF 'bash scripts/sync_txt_mirror.sh --check' \
         "$ROOT/.github/workflows/ci.yml" \
-    && grep -qF './sysmaint selftest' "$ROOT/.github/workflows/ci.yml" \
+    && grep -qF './knownstate selftest' "$ROOT/.github/workflows/ci.yml" \
     && grep -qF 'bash tests/test_structure.sh' \
         "$ROOT/.github/workflows/ci.yml" \
     && grep -qF 'git archive HEAD' "$ROOT/.github/workflows/ci.yml" \
-    && grep -qF '/tmp/SystemMaintenance-ci-export' \
+    && grep -qF '/tmp/Knownstate-ci-export' \
         "$ROOT/.github/workflows/ci.yml" \
-    && grep -qF 'bash "$EXPORT_DIR/sysmaint" selftest' \
+    && grep -qF 'bash "$EXPORT_DIR/knownstate" selftest' \
         "$ROOT/.github/workflows/ci.yml" \
     && grep -qF 'bash "$EXPORT_DIR/tests/test_structure.sh"' \
         "$ROOT/.github/workflows/ci.yml"; then
@@ -591,10 +591,10 @@ fi
 
 # A plain (non-Git) copy of this checkout must sync to the same tree and mirror
 # set as the checkout itself, and must never publish the host override file.
-archive_sandbox=$(mktemp -d "/tmp/sysmaint_archive.XXXXXX")
+archive_sandbox=$(mktemp -d "/tmp/knownstate_archive.XXXXXX")
 # Name the extract the way GitHub actually names its release tarballs, to prove
 # the tree header does not depend on the checkout directory name.
-archive_repo="$archive_sandbox/SystemMaintenance-0.7.0"
+archive_repo="$archive_sandbox/Knownstate-0.7.0"
 mkdir -p "$archive_repo"
 # Only .git and live runtime state are stripped: the host override must be
 # filtered by the helper itself, otherwise the local.txt assertion proves
@@ -607,11 +607,11 @@ if tar -C "$ROOT" --exclude=.git \
         > "$archive_repo/config/local.conf" \
     && bash "$archive_repo/scripts/sync_txt_mirror.sh" >/dev/null 2>&1 \
     && bash "$archive_repo/scripts/sync_txt_mirror.sh" --check >/dev/null 2>&1 \
-    && cmp -s "$archive_repo/SystemMaintenance_in_txt/selftest.txt" \
-        "$ROOT/SystemMaintenance_in_txt/selftest.txt" \
-    && cmp -s "$archive_repo/docs/SystemMaintenance_Tree.txt" \
-        "$ROOT/docs/SystemMaintenance_Tree.txt" \
-    && [[ ! -e "$archive_repo/SystemMaintenance_in_txt/local.txt" ]]; then
+    && cmp -s "$archive_repo/Knownstate_in_txt/selftest.txt" \
+        "$ROOT/Knownstate_in_txt/selftest.txt" \
+    && cmp -s "$archive_repo/docs/Knownstate_Tree.txt" \
+        "$ROOT/docs/Knownstate_Tree.txt" \
+    && [[ ! -e "$archive_repo/Knownstate_in_txt/local.txt" ]]; then
     pass "Non-Git extract syncs to an identical mirror and tree"
 else
     fail "Non-Git extract mirror/tree sync diverged from the checkout"
@@ -621,8 +621,8 @@ rm -rf -- "$archive_sandbox"
 # A source extract nested inside an unrelated repository must not be mistaken
 # for that repository: `git ls-files` there is empty and would prune every
 # mirror while reporting success.
-nested_sandbox=$(mktemp -d "/tmp/sysmaint_nested.XXXXXX")
-nested_root="$nested_sandbox/parent/sysmaint-0.7.0"
+nested_sandbox=$(mktemp -d "/tmp/knownstate_nested.XXXXXX")
+nested_root="$nested_sandbox/parent/knownstate-0.7.0"
 mkdir -p "$nested_root"
 git -C "$nested_sandbox/parent" init -q . 2>/dev/null
 if tar -C "$ROOT" --exclude=.git \
@@ -631,10 +631,10 @@ if tar -C "$ROOT" --exclude=.git \
     -cf - . 2>/dev/null \
     | tar -C "$nested_root" -xf - 2>/dev/null \
     && bash "$nested_root/scripts/sync_txt_mirror.sh" >/dev/null 2>&1; then
-    nested_mirrors=$(find "$nested_root/SystemMaintenance_in_txt" \
+    nested_mirrors=$(find "$nested_root/Knownstate_in_txt" \
         -maxdepth 1 -name '*.txt' | wc -l)
     if (( nested_mirrors > 30 )) \
-        && [[ -f "$nested_root/SystemMaintenance_in_txt/selftest.txt" ]]; then
+        && [[ -f "$nested_root/Knownstate_in_txt/selftest.txt" ]]; then
         pass "Extract nested in another repository keeps its mirrors"
     else
         fail "Nested extract pruned its mirrors (${nested_mirrors} left)"
@@ -644,8 +644,8 @@ else
 fi
 rm -rf -- "$nested_sandbox"
 
-if cmp -s "$ROOT/docs/SystemMaintenance_Tree.txt" \
-    "$ROOT/SystemMaintenance_in_txt/SystemMaintenance_Tree.txt"; then
+if cmp -s "$ROOT/docs/Knownstate_Tree.txt" \
+    "$ROOT/Knownstate_in_txt/Knownstate_Tree.txt"; then
     pass "Committed tree copies are identical"
 else
     fail "Committed tree copies differ"
@@ -679,7 +679,7 @@ else
     fail "Overview help failed"
 fi
 
-if bash "$ROOT/modules/investigate/investigate.sh" SYSMAINT_NOT_A_REGISTERED_ID >/dev/null 2>&1; then
+if bash "$ROOT/modules/investigate/investigate.sh" KNOWNSTATE_NOT_A_REGISTERED_ID >/dev/null 2>&1; then
     fail "Investigate accepted an unknown Finding ID"
 else
     pass "Investigate rejects unknown Finding IDs"
@@ -694,7 +694,7 @@ for script in "$ROOT/modules/investigate/investigate.sh" \
               "$ROOT/modules/backup/auto_backup.sh" \
               "$ROOT/scripts/sync_txt_mirror.sh" \
               "$ROOT/tests/test_structure.sh" \
-              "$ROOT/sysmaint"; do
+              "$ROOT/knownstate"; do
     if grep -q '^set -o pipefail$' "$script"; then
         pass "$(basename "$script") enables pipefail"
     else
@@ -703,14 +703,14 @@ for script in "$ROOT/modules/investigate/investigate.sh" \
 done
 
 # Report capture: full report on disk, compact terminal digest.
-if grep -q 'sysmaint_report_module' "$ROOT/lib/common.sh" \
+if grep -q 'knownstate_report_module' "$ROOT/lib/common.sh" \
     && grep -q 'render-digest' "$ROOT/lib/findings_engine.py"; then
     pass "Report capture and digest rendering are wired"
 else
     fail "Report capture or digest rendering is missing"
 fi
 
-if grep -q 'SYSMAINT_TERMINAL_DETAIL' "$ROOT/modules/overview/overview.sh" \
+if grep -q 'KNOWNSTATE_TERMINAL_DETAIL' "$ROOT/modules/overview/overview.sh" \
     && grep -q -- '--full' "$ROOT/modules/overview/overview.sh" \
     && grep -q -- '--quiet' "$ROOT/modules/overview/overview.sh"; then
     pass "Overview accepts --full and --quiet in any position"
@@ -718,18 +718,18 @@ else
     fail "Overview flag handling is missing"
 fi
 
-if grep -q 'sysmaint_report_module "security"' \
+if grep -q 'knownstate_report_module "security"' \
     "$ROOT/modules/security/security_audit.sh" \
-    && grep -q 'sysmaint_report_module "maintenance"' \
+    && grep -q 'knownstate_report_module "maintenance"' \
     "$ROOT/modules/maintenance/maintenance_audit.sh"; then
     pass "Security and maintenance write full reports with compact digests"
 else
     fail "Security or maintenance report capture is missing"
 fi
 
-if grep -q 'SYSMAINT_OVERVIEW_MODE' \
+if grep -q 'KNOWNSTATE_OVERVIEW_MODE' \
     "$ROOT/modules/security/security_audit.sh" \
-    && grep -q 'SYSMAINT_OVERVIEW_MODE' \
+    && grep -q 'KNOWNSTATE_OVERVIEW_MODE' \
     "$ROOT/modules/maintenance/maintenance_audit.sh"; then
     pass "Security and maintenance honour the overview-mode guard"
 else
@@ -744,10 +744,10 @@ else
     fail "Duplicate scan output flags are missing"
 fi
 
-if grep -q -- '--full|--quiet' "$ROOT/sysmaint"; then
-    pass "sysmaint maintenance routes --full/--quiet to the audit"
+if grep -q -- '--full|--quiet' "$ROOT/knownstate"; then
+    pass "knownstate maintenance routes --full/--quiet to the audit"
 else
-    fail "sysmaint maintenance flag routing is missing"
+    fail "knownstate maintenance flag routing is missing"
 fi
 
 # Report capture parity for the five terminal-only audits.
@@ -760,10 +760,10 @@ for entry in \
     module="${entry%%|*}"
     module_script="${entry#*|}"
 
-    if grep -q "sysmaint_report_module \"$module\"" "$module_script" \
+    if grep -q "knownstate_report_module \"$module\"" "$module_script" \
         && grep -q -- '--full' "$module_script" \
         && grep -q -- '--quiet' "$module_script" \
-        && grep -q 'SYSMAINT_OVERVIEW_MODE' "$module_script"; then
+        && grep -q 'KNOWNSTATE_OVERVIEW_MODE' "$module_script"; then
         pass "Report capture wired: $module"
     else
         fail "Report capture missing: $module"
@@ -784,23 +784,23 @@ else
     fail "Timer files are missing version headers or pipefail"
 fi
 
-if grep -q 'modules/timers/report_timers.sh' "$ROOT/sysmaint"; then
-    pass "sysmaint registers the timer command"
+if grep -q 'modules/timers/report_timers.sh' "$ROOT/knownstate"; then
+    pass "knownstate registers the timer command"
 else
-    fail "sysmaint does not route the timer command"
+    fail "knownstate does not route the timer command"
 fi
 
-if grep -q 'sysmaint timer status' "$ROOT/sysmaint" \
-    && grep -q 'Manage scheduled systemd user report timers' "$ROOT/sysmaint"; then
-    pass "sysmaint help documents the timer command"
+if grep -q 'knownstate timer status' "$ROOT/knownstate" \
+    && grep -q 'Manage scheduled systemd user report timers' "$ROOT/knownstate"; then
+    pass "knownstate help documents the timer command"
 else
-    fail "sysmaint help does not document the timer command"
+    fail "knownstate help does not document the timer command"
 fi
 
 if grep -q 'systemctl --user' "$ROOT/modules/timers/report_timers.sh" \
     && ! grep -qE '^[[:space:]]*sudo([[:space:]]|$)' \
         "$ROOT/modules/timers/report_timers.sh" \
-    && grep -q '%h/SystemMaintenance/sysmaint' "$ROOT/lib/timer_engine.py"; then
+    && grep -q '%h/Knownstate/knownstate' "$ROOT/lib/timer_engine.py"; then
     pass "Timers use only unprivileged systemctl --user and portable paths"
 else
     fail "Timer management is not unprivileged or is host-specific"
@@ -823,7 +823,7 @@ timer_usage_status=0
 bash "$ROOT/modules/timers/report_timers.sh" --bogus >/dev/null 2>&1 || timer_usage_status=$?
 timer_sandbox=$(mktemp -d)
 timer_report_status=0
-SYSMAINT_TIMER_UNIT_DIR="$timer_sandbox" bash "$ROOT/modules/timers/report_timers.sh" \
+KNOWNSTATE_TIMER_UNIT_DIR="$timer_sandbox" bash "$ROOT/modules/timers/report_timers.sh" \
     enable no-such-report >/dev/null 2>&1 || timer_report_status=$?
 rm -rf -- "$timer_sandbox"
 
@@ -850,12 +850,12 @@ else
     fail "settings.conf is missing retention or notification keys: $missing_retention_keys"
 fi
 
-if grep -q 'sysmaint_prune_reports' "$ROOT/lib/common.sh" \
-    && grep -q 'sysmaint_prune_reports' "$ROOT/modules/overview/overview.sh" \
-    && grep -q 'sysmaint_prune_reports' "$ROOT/modules/diagnostics/diagnostics.sh" \
+if grep -q 'knownstate_prune_reports' "$ROOT/lib/common.sh" \
+    && grep -q 'knownstate_prune_reports' "$ROOT/modules/overview/overview.sh" \
+    && grep -q 'knownstate_prune_reports' "$ROOT/modules/diagnostics/diagnostics.sh" \
     && grep -q 'prune_type' "$ROOT/modules/storage/duplicate_scan.py" \
-    && grep -q 'SYSMAINT_RETENTION_ENGINE' "$ROOT/modules/maintenance/maintenance_actions.sh" \
-    && grep -q 'SYSMAINT_RETENTION_ENGINE' "$ROOT/modules/maintenance/maintenance_audit.sh"; then
+    && grep -q 'KNOWNSTATE_RETENTION_ENGINE' "$ROOT/modules/maintenance/maintenance_actions.sh" \
+    && grep -q 'KNOWNSTATE_RETENTION_ENGINE' "$ROOT/modules/maintenance/maintenance_audit.sh"; then
     pass "Dual retention is wired into all report writers, audit, and clean-reports"
 else
     fail "Dual retention is not wired into every required report path"
@@ -869,20 +869,20 @@ else
     fail "Retention selection or deletion safety is broken"
 fi
 
-if grep -q 'sysmaint_prune_reports' "$ROOT/lib/common.sh" \
-    && grep -q 'SYSMAINT_REPORTS_DIR' "$ROOT/lib/common.sh" \
-    && grep -q 'SYSMAINT_REPORTS_DIR' "$ROOT/modules/overview/overview.sh" \
-    && grep -q 'SYSMAINT_REPORTS_DIR' "$ROOT/modules/diagnostics/diagnostics.sh" \
-    && grep -q 'SYSMAINT_REPORTS_DIR' "$ROOT/modules/storage/duplicate_scan.py"; then
+if grep -q 'knownstate_prune_reports' "$ROOT/lib/common.sh" \
+    && grep -q 'KNOWNSTATE_REPORTS_DIR' "$ROOT/lib/common.sh" \
+    && grep -q 'KNOWNSTATE_REPORTS_DIR' "$ROOT/modules/overview/overview.sh" \
+    && grep -q 'KNOWNSTATE_REPORTS_DIR' "$ROOT/modules/diagnostics/diagnostics.sh" \
+    && grep -q 'KNOWNSTATE_REPORTS_DIR' "$ROOT/modules/storage/duplicate_scan.py"; then
     pass "All report writers honor the sandboxable report directory"
 else
-    fail "A report writer ignores SYSMAINT_REPORTS_DIR"
+    fail "A report writer ignores KNOWNSTATE_REPORTS_DIR"
 fi
 
-if grep -q 'sysmaint_notify_report' "$ROOT/lib/common.sh" \
-    && grep -q 'sysmaint_notify_report' "$ROOT/modules/overview/overview.sh" \
+if grep -q 'knownstate_notify_report' "$ROOT/lib/common.sh" \
+    && grep -q 'knownstate_notify_report' "$ROOT/modules/overview/overview.sh" \
     && grep -q 'notify_duplicates' "$ROOT/modules/storage/duplicate_scan.py" \
-    && grep -q 'SYSMAINT_OVERVIEW_MODE' "$ROOT/lib/common.sh"; then
+    && grep -q 'KNOWNSTATE_OVERVIEW_MODE' "$ROOT/lib/common.sh"; then
     pass "Notifications are wired with overview-mode suppression"
 else
     fail "Notification wiring or overview suppression is incomplete"
@@ -890,7 +890,7 @@ fi
 
 if grep -q 'notify)' "$ROOT/modules/timers/report_timers.sh" \
     && grep -q 'set-notify' "$ROOT/lib/timer_engine.py" \
-    && grep -q 'Environment=SYSMAINT_TIMER_NOTIFY=1' "$ROOT/modules/timers/report_timers.sh" \
+    && grep -q 'Environment=KNOWNSTATE_TIMER_NOTIFY=1' "$ROOT/modules/timers/report_timers.sh" \
     && grep -q 'notify_dropin' "$ROOT/modules/timers/report_timers.sh"; then
     pass "Timer notify updates settings and reconciles systemd drop-ins"
 else
@@ -912,7 +912,7 @@ done
 if [[ -z "$missing_notify_flags" ]] \
     && grep -q -- '--notify' "$ROOT/modules/overview/overview.sh" \
     && grep -q -- '--notify' "$ROOT/modules/storage/duplicate_scan.py" \
-    && grep -q -- '--full|--quiet|--notify' "$ROOT/sysmaint"; then
+    && grep -q -- '--full|--quiet|--notify' "$ROOT/knownstate"; then
     pass "All timed report commands accept --notify"
 else
     fail "Missing --notify support: $missing_notify_flags"
@@ -926,9 +926,9 @@ else
 fi
 
 # Public release portability and ergonomics.
-if grep -q 'readlink -f' "$ROOT/sysmaint" \
+if grep -q 'readlink -f' "$ROOT/knownstate" \
     && grep -q 'readlink -f' "$ROOT/tests/test_structure.sh" \
-    && grep -q 'sysmaint_source_settings' "$ROOT/lib/common.sh"; then
+    && grep -q 'knownstate_source_settings' "$ROOT/lib/common.sh"; then
     pass "CLI and tests resolve their root dynamically and share settings loading"
 else
     fail "CLI or tests still assume a fixed checkout location"
@@ -942,11 +942,11 @@ for module in overview/overview.sh health/health_check.sh boot/boot_audit.sh \
     maintenance/maintenance_actions.sh backup/backup.sh \
     backup/auto_backup.sh diagnostics/diagnostics.sh \
     timers/report_timers.sh; do
-    grep -q 'sysmaint_source_settings' "$ROOT/modules/$module" \
+    grep -q 'knownstate_source_settings' "$ROOT/modules/$module" \
         || missing_settings_helper+="$module "
 done
 if [[ -z "$missing_settings_helper" ]] \
-    && grep -q 'sysmaint_source_settings' "$ROOT/sysmaint"; then
+    && grep -q 'knownstate_source_settings' "$ROOT/knownstate"; then
     pass "Every settings consumer loads config/local.conf after settings.conf"
 else
     fail "Settings consumers skipping the local override: $missing_settings_helper"
@@ -972,7 +972,7 @@ cat > "$local_tmp/local.conf" <<'EOF'
 REPORT_RETENTION_DAYS=0
 TIMER_NOTIFY_ENABLED=true
 EOF
-local_values=$(env -u SYSMAINT_ROOT python3 - "$ROOT" "$local_tmp/settings.conf" <<'PY'
+local_values=$(env -u KNOWNSTATE_ROOT python3 - "$ROOT" "$local_tmp/settings.conf" <<'PY'
 import sys
 from pathlib import Path
 
@@ -1009,8 +1009,8 @@ fi
 check_file "$ROOT/scripts/install.sh"
 check_executable "$ROOT/scripts/install.sh"
 check_syntax "$ROOT/scripts/install.sh"
-check_file "$ROOT/scripts/sysmaint-completion.bash"
-check_syntax "$ROOT/scripts/sysmaint-completion.bash"
+check_file "$ROOT/scripts/knownstate-completion.bash"
+check_syntax "$ROOT/scripts/knownstate-completion.bash"
 check_file "$ROOT/README.md"
 check_file "$ROOT/LICENSE"
 
@@ -1019,9 +1019,11 @@ bash "$ROOT/scripts/install.sh" --help >/dev/null 2>&1 || install_help_status=$?
 install_bad_status=0
 bash "$ROOT/scripts/install.sh" --bogus >/dev/null 2>&1 || install_bad_status=$?
 if (( install_help_status == 0 )) && (( install_bad_status == 2 )) \
-    && grep -q 'complete -F _sysmaint sysmaint' \
-        "$ROOT/scripts/sysmaint-completion.bash" \
-    && grep -q '~/.local/bin/sysmaint' "$ROOT/scripts/install.sh" \
+    && grep -q 'complete -F _knownstate knownstate' \
+        "$ROOT/scripts/knownstate-completion.bash" \
+    && grep -q 'complete -F _knownstate sysmaint' \
+        "$ROOT/scripts/knownstate-completion.bash" \
+    && grep -q '~/.local/bin/knownstate' "$ROOT/scripts/install.sh" \
     && ! grep -q '/usr/local/bin' "$ROOT/scripts/install.sh" \
     && grep -q '^## Installation' "$ROOT/README.md" \
     && grep -q '^## 4-tier remediation model' "$ROOT/README.md" \
@@ -1032,11 +1034,11 @@ else
 fi
 
 public_link_dir=$(mktemp -d)
-ln -s "$ROOT/sysmaint" "$public_link_dir/sysmaint"
+ln -s "$ROOT/knownstate" "$public_link_dir/knownstate"
 public_version=$(cd /tmp && HOME="$public_link_dir/home" \
-    bash "$public_link_dir/sysmaint" --version 2>/dev/null || true)
-if [[ "$public_version" == "Sysmaint version 0.7.0" ]]; then
-    pass "Symlinked CLI resolves the real SYSMAINT_ROOT from any directory"
+    bash "$public_link_dir/knownstate" --version 2>/dev/null || true)
+if [[ "$public_version" == "Knownstate version 0.7.0" ]]; then
+    pass "Symlinked CLI resolves the real KNOWNSTATE_ROOT from any directory"
 else
     fail "Symlinked CLI did not resolve the real checkout"
 fi
@@ -1067,12 +1069,12 @@ else
 fi
 
 # Repository paths must resolve from the checkout, never from a fixed
-# home-directory layout: CI clones into a directory named host-guard (or any
+# home-directory layout: CI clones into a directory named knownstate (or any
 # custom name), where that path does not exist. The literals are split so this
 # guard cannot match itself.
-home_default='$HOME/'"SystemMaintenance"
-python_default='Path.home() / '"\"SystemMaintenance\""
-approved_fallback='${SYSMAINT_ROOT:-$HOME/'"SystemMaintenance}"
+home_default='$HOME/'"Knownstate"
+python_default='Path.home() / '"\"Knownstate\""
+approved_fallback='${KNOWNSTATE_ROOT:-$HOME/'"Knownstate}"
 if is_work_tree; then
     path_hits=$(git -C "$ROOT" grep -I -n -F \
         -e "$home_default" -e "$python_default" \
@@ -1084,7 +1086,7 @@ else
         "$ROOT/lib" "$ROOT/modules" "$ROOT/config" "$ROOT/tests" 2>/dev/null || true)
     path_hits="${path_hits//"$ROOT/"/}"
 fi
-# An explicit ${SYSMAINT_ROOT:-$HOME/SystemMaintenance} fallback is the
+# An explicit ${KNOWNSTATE_ROOT:-$HOME/Knownstate} fallback is the
 # approved portable form; only occurrences outside it are hardcoded.
 hardcoded_hits=""
 while IFS= read -r path_line; do

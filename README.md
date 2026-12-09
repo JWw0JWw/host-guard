@@ -1,7 +1,9 @@
-# HostGuard (`sysmaint`)
+# Knownstate
 
 Lightweight, read-first Linux health auditing, baseline drift detection, and
 guarded remediation. Version **0.7.0**.
+
+> Renamed from `sysmaint`. The old command name still works as an alias and will be removed at v1.0.
 
 The project is read-only by default. Routine audits never modify system state,
 never change permissions, and never prompt for a root password. Remediation is a
@@ -13,7 +15,7 @@ separate, explicit action workflow with a preview and confirmation gate.
    security, packages, diagnostics, maintenance audit, investigate, trends,
    changes, and overview never alter the system during inspection.
 2. **Diagnostic-first reporting.** Every non-`PASS` result maps to a stable
-   `SYSMAINT_*` finding ID in `config/diagnostic_catalog.json`, so reports can
+   `KNOWNSTATE_*` finding ID in `config/diagnostic_catalog.json`, so reports can
    render exact investigation commands and compact terminal digests.
 3. **Tiered remediation safety.** Destructive or system-altering actions live
    only in explicit action workflows such as `maintenance_actions.sh`,
@@ -26,22 +28,37 @@ separate, explicit action workflow with a preview and confirmation gate.
 ## Requirements
 
 - Ubuntu or Debian with Bash and Python 3 (standard library only)
-- No `pip` packages or virtual environment
+- No build step, no `pip` packages, and no virtual environment; Bash, Python 3,
+  and the required core utilities are part of a standard Ubuntu/Debian install
 - Optional utilities are detected gracefully: `systemctl`, `journalctl`, `ss`,
   `ip`, `sensors`, `smartctl`, `notify-send`, `tar`, `gzip`, `sha256sum`,
   `findmnt`, `dpkg-query`, and `apt-get`
 
 ## Installation
 
+The repository and installed command are both named `knownstate`.
+
 ```bash
-git clone https://github.com/your-name/host-guard.git
-cd host-guard
+git clone https://github.com/JWw0JWw/knownstate.git
+cd knownstate
 ./scripts/install.sh
 ```
 
-The installer is unprivileged. It creates `~/.local/bin/sysmaint` as a symlink
-to this checkout, reports whether `~/.local/bin` is on `PATH`, initializes the
-runtime directories, and adds a best-effort bash-completion symlink under
+You can also download a source archive from GitHub, extract it, open a terminal
+in the extracted folder, and run `./scripts/install.sh`. If a ZIP download drops
+the executable bit, run `chmod +x knownstate scripts/install.sh` first.
+
+To run the toolkit directly from the checkout without installing it:
+
+```bash
+./knownstate help
+./knownstate overview
+```
+
+The installer is unprivileged. It creates `~/.local/bin/knownstate` as a symlink
+to this checkout and a `~/.local/bin/sysmaint` compatibility alias, reports
+whether `~/.local/bin` is on `PATH`, initializes the runtime directories, and
+adds best-effort bash-completion symlinks for both names under
 `~/.local/share/bash-completion/completions/`. It never edits shell profiles,
 never uses root, and never installs into `/usr/local/bin`.
 
@@ -54,8 +71,8 @@ export PATH="$HOME/.local/bin:$PATH"
 Verify:
 
 ```bash
-sysmaint --version
-sysmaint help
+knownstate --version
+knownstate help
 ```
 
 Uninstall the symlinks without touching reports, snapshots, backups, or settings:
@@ -66,25 +83,42 @@ Uninstall the symlinks without touching reports, snapshots, backups, or settings
 
 The installer refuses to replace or delete an unrelated file or symlink.
 
+### Upgrading from sysmaint
+
+If you used the old `sysmaint` timers, stop and remove them before you enable the
+new `knownstate-report-*` units:
+
+```bash
+systemctl --user disable --now sysmaint-report-*.timer
+rm -f ~/.config/systemd/user/sysmaint-report-*.{service,timer}
+systemctl --user daemon-reload
+```
+
+Old `SYSMAINT_*` environment variables are ignored. Use the matching
+`KNOWNSTATE_*` names instead.
+
+Re-run `./scripts/install.sh` to upgrade `~/.local/bin/sysmaint` into a
+compatibility alias that points at `knownstate`. The alias remains until v1.0.
+
 ## Quickstart
 
 ```bash
-sysmaint overview              # all read-only audits, compact digest
-sysmaint overview --full       # stream the complete saved report
-sysmaint overview --quiet      # counts and report path only
+knownstate overview              # all read-only audits, compact digest
+knownstate overview --full       # stream the complete saved report
+knownstate overview --quiet      # counts and report path only
 
-sysmaint health
-sysmaint boot
-sysmaint network
-sysmaint storage
-sysmaint hardware
-sysmaint security
-sysmaint packages
-sysmaint diagnostics
-sysmaint maintenance
-sysmaint maintenance audit
-sysmaint investigate services
-sysmaint duplicates
+knownstate health
+knownstate boot
+knownstate network
+knownstate storage
+knownstate hardware
+knownstate security
+knownstate packages
+knownstate diagnostics
+knownstate maintenance
+knownstate maintenance audit
+knownstate investigate services
+knownstate duplicates
 ```
 
 Every report-writing command saves its complete report under `reports/` and
@@ -94,19 +128,19 @@ on a manual run.
 
 ## Sample Output
 
-These are real read-outs from an Ubuntu host checked out at `~/host-guard`. The
+These are real read-outs from an Ubuntu host checked out at `~/knownstate`. The
 home directory is abbreviated and report timestamps change on every run, so your
 counts and finding IDs will differ.
 
-### `sysmaint overview` (Compact Terminal Digest)
+### `knownstate overview` (Compact Terminal Digest)
 
 ```text
 ============================================================
-  SYSMAINT OVERVIEW
+  KNOWNSTATE OVERVIEW
 ============================================================
 Overall Status : HEALTHY (Notices Available)
 Summary Counts : 39 Passed | 2 Info | 1 Notice | 0 Warnings | 0 Critical | 0 Actionable
-Report         : ~/host-guard/reports/overview_20261207_010612_298092327.txt
+Report         : ~/knownstate/reports/overview_20261207_010612_298092327.txt
 
 MODULE ROLL-UP
   boot               4 passed · 0 notice · 0 warn · 0 critical
@@ -122,25 +156,25 @@ MODULE ROLL-UP
   trends             1 passed · 0 notice · 0 warn · 0 critical
 
 CONCERNS (1)
-[NOTICE] SYSMAINT_DUPLICATE_FILES (storage) Latest duplicate scan lists 29 duplicate file entries
-  → sysmaint investigate SYSMAINT_DUPLICATE_FILES
+[NOTICE] KNOWNSTATE_DUPLICATE_FILES (storage) Latest duplicate scan lists 29 duplicate file entries
+  → knownstate investigate KNOWNSTATE_DUPLICATE_FILES
 
-Full detail: sysmaint overview --full   (report keeps every item)
+Full detail: knownstate overview --full   (report keeps every item)
 ```
 
 The digest prints one two-line block per `NOTICE`/`WARN`/`CRITICAL` concern, with
 the exact `investigate` command for that finding ID. `PASS` and `INFO` results
 only appear in the counts and the module roll-up.
 
-### `sysmaint investigate SYSMAINT_APT_CACHE_LARGE` (Catalog Drill-Down & Safety Tier)
+### `knownstate investigate KNOWNSTATE_APT_CACHE_LARGE` (Catalog Drill-Down & Safety Tier)
 
 ```text
 ============================================================
-  SYSMAINT - Linux System Maintenance Toolkit
+  KNOWNSTATE - Linux System Maintenance Toolkit
 ============================================================
 
 
---- Catalog Lookup: SYSMAINT_APT_CACHE_LARGE ---
+--- Catalog Lookup: KNOWNSTATE_APT_CACHE_LARGE ---
 Category     : maintenance
 Severity     : NOTICE
 Title        : APT package cache exceeds warning threshold
@@ -151,7 +185,7 @@ Recommended Diagnostic Commands:
 
 Guided Remediation (Level 2, requires confirmation):
   Action   : Clear downloaded APT package archives
-  Command  : sysmaint maintenance clean-cache
+  Command  : knownstate maintenance clean-cache
   Dry-run  : du -sh /var/cache/apt/archives
   Verify   : du -sm /var/cache/apt/archives
 ```
@@ -161,10 +195,10 @@ the exact action command, the dry-run preview, and the check that verifies the
 result afterwards. Level 2–3 actions always ask before running; Level 4 findings
 print guidance only.
 
-### `sysmaint timer status` (Automated `systemd` User Schedules)
+### `knownstate timer status` (Automated `systemd` User Schedules)
 
 ```text
---- SYSMAINT SCHEDULED REPORT TIMERS ---
+--- KNOWNSTATE SCHEDULED REPORT TIMERS ---
   Report       State     OnCalendar                 Next run
   overview     disabled  Mon *-*-* 06:00:00         -
   health       disabled  *-*-* 06:00:00             -
@@ -177,7 +211,7 @@ print guidance only.
   hardware     disabled  Mon *-*-* 06:00:00         -
   duplicates   disabled  *-*-01 06:00:00            -
 [INFO] Unit directory: ~/.config/systemd/user
-[INFO] Use 'sysmaint timer enable <report>' to schedule a report.
+[INFO] Use 'knownstate timer enable <report>' to schedule a report.
 ```
 
 Each row shows the configured default `OnCalendar=`; `timer enable <report>`
@@ -217,7 +251,7 @@ remediation entry.
 
 ## 4-tier remediation model
 
-- **Level 1 — Safe automatic:** expired or count-exceeded reports and SysMaint
+- **Level 1 — Safe automatic:** expired or count-exceeded reports and Knownstate
   staging files. `--auto` may be used only here.
 - **Level 2 — Interactive cleanup:** APT cache, autoremove, journal vacuuming,
   `systemd-tmpfiles --clean`, duplicate review. Preview and ask `[y/N]`.
@@ -234,15 +268,15 @@ Filesystem repair (`fsck`) is never run automatically on mounted filesystems.
 Scheduled reports use unprivileged `systemd --user` timers:
 
 ```bash
-sysmaint timer status
-sysmaint timer enable overview
-sysmaint timer disable overview
-sysmaint timer interval health hourly
-sysmaint timer interval health default
-sysmaint timer reset overview
-sysmaint timer notify on
-sysmaint timer notify off
-sysmaint timer notify status
+knownstate timer status
+knownstate timer enable overview
+knownstate timer disable overview
+knownstate timer interval health hourly
+knownstate timer interval health default
+knownstate timer reset overview
+knownstate timer notify on
+knownstate timer notify off
+knownstate timer notify status
 ```
 
 Supported reports are `overview`, `health`, `boot`, `network`, `storage`,
@@ -250,12 +284,12 @@ Supported reports are `overview`, `health`, `boot`, `network`, `storage`,
 accept `hourly`, `daily`, `weekly`, `monthly`, or a quoted systemd `OnCalendar=`
 expression.
 
-Timer units live in `~/.config/systemd/user/sysmaint-report-<report>.{service,timer}`.
+Timer units live in `~/.config/systemd/user/knownstate-report-<report>.{service,timer}`.
 Scheduled services run with `--quiet`, so their reports match manual runs.
 Notifications are toggled through `TIMER_NOTIFY_ENABLED` and a service drop-in;
 existing `.service` units are never regenerated.
 
-`sysmaint timer` must not run through `sudo`/root. Run it as your normal desktop
+`knownstate timer` must not run through `sudo`/root. Run it as your normal desktop
 user. In headless or broken D-Bus sessions the command fails cleanly before
 writing units. A user timer needs an active `systemd` user manager; consider
 `loginctl enable-linger` if schedules must survive logout (a manual step; this
@@ -280,7 +314,7 @@ non-report files are never touched. Retention runs automatically after every
 saved report and on demand:
 
 ```bash
-sysmaint maintenance clean-reports --auto
+knownstate maintenance clean-reports --auto
 ```
 
 ## Desktop notifications
@@ -320,11 +354,11 @@ Other useful keys include `DISK_WARN_PERCENT`, `TEMP_WARN_C`, `TEMP_CRIT_C`,
 ## Backups and automation
 
 ```bash
-sysmaint backup inspect
-sysmaint backup create DESTINATION project --yes
-sysmaint backup list DESTINATION
-sysmaint backup verify ARCHIVE
-sysmaint backup test-restore ARCHIVE
+knownstate backup inspect
+knownstate backup create DESTINATION project --yes
+knownstate backup list DESTINATION
+knownstate backup verify ARCHIVE
+knownstate backup test-restore ARCHIVE
 ```
 
 `auto_backup.sh` is the unattended external-drive runner. It reads
@@ -345,13 +379,13 @@ point.
 
 ```bash
 python3 lib/findings_engine.py validate-catalog config/diagnostic_catalog.json
-./sysmaint selftest
+./knownstate selftest
 bash tests/test_structure.sh
 bash scripts/sync_txt_mirror.sh
 bash scripts/sync_txt_mirror.sh --check
 ```
 
-`SystemMaintenance_in_txt/` and `docs/SystemMaintenance_Tree.txt` are generated
+`Knownstate_in_txt/` and `docs/Knownstate_Tree.txt` are generated
 plain-text mirrors of tracked sources and the repository tree; keep them in sync at
 every checkpoint. A GitHub source tarball or zip download has no `.git` metadata:
 the helper then enumerates the extracted files, and the test suites report

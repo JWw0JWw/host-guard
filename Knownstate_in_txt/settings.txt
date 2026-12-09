@@ -1,0 +1,104 @@
+# ============================================================
+# KNOWNSTATE - User Configuration
+# File: config/settings.conf
+# Version: 0.7.0
+# ============================================================
+
+# Health thresholds (percentages)
+DISK_WARN_PERCENT=80
+DISK_CRIT_PERCENT=90
+INODE_WARN_PERCENT=80
+INODE_CRIT_PERCENT=90
+MEM_WARN_PERCENT=85
+MEM_CRIT_PERCENT=95
+SWAP_WARN_PERCENT=50
+
+# Hardware thermal thresholds in degrees Celsius
+TEMP_WARN_C=80
+TEMP_CRIT_C=95
+
+# Storage audit thresholds
+LARGE_FILE_SIZE="+1G"
+OLD_DOWNLOAD_DAYS=180
+
+# Colon-separated glob patterns excluded from the large-file scan alongside
+# the built-in $HOME/.cache/* exclusion.
+LARGE_FILE_EXCLUDE_PATHS="$HOME/snap/*"
+
+# Maintenance thresholds
+APT_CACHE_WARN_MB=500
+JOURNAL_WARN_MB=500
+JOURNAL_RETENTION_DAYS=30
+JOURNAL_MAX_SIZE="500M"
+TMP_FILE_AGE_DAYS=7
+REPORT_RETENTION_DAYS=30
+# 0 keeps reports written today (the cutoff is today's midnight).
+
+# Dual report retention: age (REPORT_RETENTION_DAYS) plus a maximum
+# number of timestamped reports kept per report type. Positive values
+# keep the newest N reports; 0 disables the count cap for that type
+# (age retention still applies); an empty or invalid value uses the
+# built-in default. Paired .txt/.csv reports are pruned together.
+MAX_REPORTS_OVERVIEW=12
+MAX_REPORTS_HEALTH=30
+MAX_REPORTS_BOOT=30
+MAX_REPORTS_NETWORK=30
+MAX_REPORTS_STORAGE=12
+MAX_REPORTS_HARDWARE=12
+MAX_REPORTS_SECURITY=30
+MAX_REPORTS_PACKAGES=12
+MAX_REPORTS_DIAGNOSTICS=12
+MAX_REPORTS_MAINTENANCE=30
+MAX_REPORTS_DUPLICATES=6
+
+# Boot timing threshold in seconds (matches boot_audit.sh)
+BOOT_WARN_SECONDS=120
+
+# Boot journal categorization: uncategorized error signatures below this
+# distinct count are NOTICE; at or above it the finding is WARN.
+JOURNAL_WARN_DISTINCT_SIGNATURES=8
+
+# Transient boot-unit start failures to ignore (space- or comma-separated).
+IGNORED_BOOT_UNITS="apport-autoreport.service"
+
+# Harmless desktop/Bluetooth journal noise (extended regex) stripped before
+# KNOWNSTATE_JOURNAL_ERRORS and KNOWNSTATE_JOURNAL_RECURRING_ERRORS are recorded.
+# Includes Xubuntu desktop noise from current and previous boots (keyring
+# PAM, the IPMI DMI probe, desktop portals, and the missing GNOME
+# Evolution backend); hardware, storage, and kernel faults are matched
+# separately and never go through this filter.
+IGNORED_JOURNAL_REGEX="Hands-Free Voice gateway SDP record|Bluetooth: hci[0-9]+:|GtkStyleContext|evolution-source-registry\.service not found|gkr-pam:|ipmi:dmi:|apport-autoreport\.service|xdg-desktop-portal-gtk\.service|Failed to set mode: Failed \(0x03\)"
+
+# Level 1 automation (opt-in). When false, no audit run modifies disk.
+AUTO_CLEAN_EXPIRED_REPORTS=false
+
+# Duplicate scan settings (units match duplicate_scan.py flags)
+DUPLICATE_SCAN_DIR="$HOME"
+DUPLICATE_MIN_SIZE_MIB=1
+
+# Externally bound TCP/UDP ports considered expected (space/comma separated)
+ALLOWED_EXTERNAL_PORTS=""
+
+# External backup target. Empty disables the unattended backup runner.
+# Set this in config/local.conf for host-specific drives.
+BACKUP_MOUNT_DIR=""
+
+# Report timers (systemd user units managed by `knownstate timer ...`).
+# Accepted values: hourly, daily, weekly, monthly, or a raw systemd
+# OnCalendar= expression containing '*' (quote values with spaces).
+# An empty value keeps the built-in default for that report.
+TIMER_INTERVAL_OVERVIEW="weekly"
+TIMER_INTERVAL_HEALTH="daily"
+TIMER_INTERVAL_BOOT="daily"
+TIMER_INTERVAL_NETWORK="daily"
+TIMER_INTERVAL_STORAGE="weekly"
+TIMER_INTERVAL_SECURITY="daily"
+TIMER_INTERVAL_PACKAGES="weekly"
+TIMER_INTERVAL_MAINTENANCE="daily"
+TIMER_INTERVAL_HARDWARE="weekly"
+TIMER_INTERVAL_DUPLICATES="monthly"
+
+# Desktop notifications for scheduled report runs (default off).
+# `knownstate timer notify on|off` updates this value and reconciles
+# systemd drop-ins; manual runs stay silent unless --notify is passed.
+TIMER_NOTIFY_ENABLED=false

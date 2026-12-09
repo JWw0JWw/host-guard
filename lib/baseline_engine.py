@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # ============================================================
-# SYSMAINT - Baseline Snapshot & Trend Analysis Engine
+# KNOWNSTATE - Baseline Snapshot & Trend Analysis Engine
 # File: lib/baseline_engine.py
 # Version: 0.7.0
 # ============================================================
@@ -16,11 +16,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
-# Resolve the checkout beside this file; SYSMAINT_ROOT wins when exported.
-SYSMAINT_ROOT = Path(
-    os.environ.get("SYSMAINT_ROOT") or Path(__file__).resolve().parent.parent
+# Resolve the checkout beside this file; KNOWNSTATE_ROOT wins when exported.
+KNOWNSTATE_ROOT = Path(
+    os.environ.get("KNOWNSTATE_ROOT") or Path(__file__).resolve().parent.parent
 )
-SNAPSHOT_FILE = SYSMAINT_ROOT / "snapshots" / "baseline_history.json"
+SNAPSHOT_FILE = KNOWNSTATE_ROOT / "snapshots" / "baseline_history.json"
 MAX_HISTORY = 50
 
 
@@ -145,7 +145,7 @@ def analyze_and_record(findings_path: Optional[Path] = None, persist: bool = Tru
             f"[INFO] Disk: {current['disk_pct']}% | RAM: {current['mem_pct']}% | "
             f"Journal: {current['journal_mb']} MB | Packages: {current['deb_count']}"
         )
-        append_finding(findings_path, "PASS", "SYSMAINT_TREND_STABLE",
+        append_finding(findings_path, "PASS", "KNOWNSTATE_TREND_STABLE",
                        "Initial system baseline snapshot recorded")
         if persist:
             save_snapshot(current)
@@ -170,14 +170,14 @@ def analyze_and_record(findings_path: Optional[Path] = None, persist: bool = Tru
     anomalies = 0
     if disk_delta >= 5:
         out.append(f"[WARN] Root disk usage jumped by {disk_delta:+d}% since last baseline.")
-        append_finding(findings_path, "WARN", "SYSMAINT_TREND_DISK_SPIKE",
+        append_finding(findings_path, "WARN", "KNOWNSTATE_TREND_DISK_SPIKE",
                        f"Root filesystem usage increased by {disk_delta:+d}% since {previous.get('timestamp')}",
                        f"{previous.get('disk_pct')}% -> {current['disk_pct']}%")
         anomalies += 1
 
     if jrn_delta >= 100:
         out.append(f"[NOTICE] Systemd journal grew by {jrn_delta:+d} MB since last baseline.")
-        append_finding(findings_path, "NOTICE", "SYSMAINT_TREND_JOURNAL_SPIKE",
+        append_finding(findings_path, "NOTICE", "KNOWNSTATE_TREND_JOURNAL_SPIKE",
                        f"Systemd journal grew by {jrn_delta:+d} MB since {previous.get('timestamp')}",
                        f"{previous.get('journal_mb')} MB -> {current['journal_mb']} MB")
         anomalies += 1
@@ -187,14 +187,14 @@ def analyze_and_record(findings_path: Optional[Path] = None, persist: bool = Tru
     if new_failed:
         joined = ", ".join(new_failed)
         out.append(f"[WARN] New failed unit(s) since last baseline: {joined}")
-        append_finding(findings_path, "WARN", "SYSMAINT_TREND_NEW_FAILURES",
+        append_finding(findings_path, "WARN", "KNOWNSTATE_TREND_NEW_FAILURES",
                        f"New failed systemd unit(s) since last baseline: {joined}",
                        f"New failures: {joined}")
         anomalies += 1
 
     if anomalies == 0:
         out.append("[PASS] System metrics are stable compared to previous baseline.")
-        append_finding(findings_path, "PASS", "SYSMAINT_TREND_STABLE",
+        append_finding(findings_path, "PASS", "KNOWNSTATE_TREND_STABLE",
                        "System metrics are stable compared to previous baseline")
 
     if persist:

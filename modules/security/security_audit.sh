@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Security Baseline Audit Module
+# KNOWNSTATE - Security Baseline Audit Module
 # File: modules/security/security_audit.sh
 # Version: 0.7.0
 # Read-only host security posture baseline checks
@@ -11,12 +11,12 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="$KNOWNSTATE_ROOT/config/settings.conf"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 # ------------------------------------------------------------
 # UID 0 account check
@@ -30,11 +30,11 @@ check_uid_zero() {
 
     if (( ${#uid0_users[@]} == 1 )) && [[ "${uid0_users}" == "root" ]]; then
         success "Only 'root' holds UID 0 privileges."
-        record_finding "PASS" "SYSMAINT_SECURITY_UID0_OK" \
+        record_finding "PASS" "KNOWNSTATE_SECURITY_UID0_OK" \
             "Only root holds UID 0 privileges" "" ""
     else
         critical "Unexpected UID 0 accounts detected: ${uid0_users[*]:-none}"
-        record_finding "CRITICAL" "SYSMAINT_SECURITY_UID0_EXTRA" \
+        record_finding "CRITICAL" "KNOWNSTATE_SECURITY_UID0_EXTRA" \
             "Unexpected UID 0 account configuration: ${uid0_users[*]:-none}" \
             "UID 0 entries in /etc/passwd: ${uid0_users[*]:-none}" ""
     fi
@@ -49,7 +49,7 @@ check_firewall() {
 
     if ! command_exists ufw; then
         warning "UFW is not installed."
-        record_finding "WARN" "SYSMAINT_FIREWALL_INACTIVE" \
+        record_finding "WARN" "KNOWNSTATE_FIREWALL_INACTIVE" \
             "UFW firewall utility is not installed" "" ""
         return
     fi
@@ -58,12 +58,12 @@ check_firewall() {
     if ufw_state=$(ufw status 2>/dev/null | head -n 1); then
         if [[ "$ufw_state" == *"Status: active"* ]]; then
             success "UFW firewall is active."
-            record_finding "PASS" "SYSMAINT_FIREWALL_ACTIVE" \
+            record_finding "PASS" "KNOWNSTATE_FIREWALL_ACTIVE" \
                 "UFW host firewall is active" "" ""
             return
         elif [[ "$ufw_state" == *"Status: inactive"* ]]; then
             warning "UFW firewall is inactive."
-            record_finding "WARN" "SYSMAINT_FIREWALL_INACTIVE" \
+            record_finding "WARN" "KNOWNSTATE_FIREWALL_INACTIVE" \
                 "UFW host firewall is inactive" "$ufw_state" ""
             return
         fi
@@ -71,11 +71,11 @@ check_firewall() {
 
     if [[ -f /etc/ufw/ufw.conf ]] && grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then
         success "UFW firewall is enabled in /etc/ufw/ufw.conf."
-        record_finding "PASS" "SYSMAINT_FIREWALL_ACTIVE" \
+        record_finding "PASS" "KNOWNSTATE_FIREWALL_ACTIVE" \
             "UFW host firewall is enabled in /etc/ufw/ufw.conf" "" ""
     else
         warning "UFW firewall appears disabled or requires sudo to inspect."
-        record_finding "WARN" "SYSMAINT_FIREWALL_INACTIVE" \
+        record_finding "WARN" "KNOWNSTATE_FIREWALL_INACTIVE" \
             "UFW host firewall is disabled or inactive" \
             "Checked /etc/ufw/ufw.conf ENABLED flag" ""
     fi
@@ -92,11 +92,11 @@ check_apparmor() {
 
     if [[ -r "$aa_enabled" ]] && [[ "$(cat "$aa_enabled" 2>/dev/null)" == "Y" ]]; then
         success "AppArmor kernel module is enabled."
-        record_finding "PASS" "SYSMAINT_APPARMOR_ACTIVE" \
+        record_finding "PASS" "KNOWNSTATE_APPARMOR_ACTIVE" \
             "AppArmor kernel module is enabled" "" ""
     else
         warning "AppArmor is disabled or unavailable."
-        record_finding "WARN" "SYSMAINT_APPARMOR_DISABLED" \
+        record_finding "WARN" "KNOWNSTATE_APPARMOR_DISABLED" \
             "AppArmor mandatory access control is disabled" "" ""
     fi
 }
@@ -127,10 +127,10 @@ check_tmp_permissions() {
 
     if (( issues == 0 )); then
         success "/tmp and /var/tmp have standard 1777 root:root permissions."
-        record_finding "PASS" "SYSMAINT_TMP_PERMS_OK" \
+        record_finding "PASS" "KNOWNSTATE_TMP_PERMS_OK" \
             "/tmp and /var/tmp match 1777 root:root permissions" "" ""
     else
-        record_finding "WARN" "SYSMAINT_TMP_PERMS_WARN" \
+        record_finding "WARN" "KNOWNSTATE_TMP_PERMS_WARN" \
             "Temporary directory permissions or ownership differ from 1777 root:root" \
             "Detected $issues directory mismatch(es)" ""
     fi
@@ -153,7 +153,7 @@ check_security_updates() {
 
     if [[ -z "$simulation" ]]; then
         success "No pending security updates were found."
-        record_finding "PASS" "SYSMAINT_SECURITY_UPDATES_NONE" \
+        record_finding "PASS" "KNOWNSTATE_SECURITY_UPDATES_NONE" \
             "No pending security package updates found" \
             "apt-get -s upgrade listed no package changes" ""
         return
@@ -165,7 +165,7 @@ check_security_updates() {
 
     if (( pending == 0 )); then
         success "No security-pocket package updates are pending."
-        record_finding "PASS" "SYSMAINT_SECURITY_UPDATES_NONE" \
+        record_finding "PASS" "KNOWNSTATE_SECURITY_UPDATES_NONE" \
             "No pending security package updates found" \
             "apt-get -s upgrade listed no security-pocket packages" ""
         return
@@ -179,7 +179,7 @@ check_security_updates() {
     printf '%s\n' "$simulation" | grep -i 'security' |
         head -n 10 | sed 's/^/  /' || true
 
-    record_finding "WARN" "SYSMAINT_SECURITY_UPDATES_PENDING" \
+    record_finding "WARN" "KNOWNSTATE_SECURITY_UPDATES_PENDING" \
         "${pending} pending security package update(s): ${sample}" \
         "apt-get -s upgrade matched ${pending} security line(s)" ""
 }
@@ -197,7 +197,7 @@ check_security_drift() {
     fi
 
     local drift_output
-    if ! drift_output=$(python3 "$SYSMAINT_ROOT/lib/drift_engine.py" \
+    if ! drift_output=$(python3 "$KNOWNSTATE_ROOT/lib/drift_engine.py" \
         security-drift 2>/dev/null); then
         warning "Security drift baseline engine failed."
         return
@@ -259,7 +259,7 @@ check_world_writable_paths() {
 
     if (( ${#matches[@]} == 0 )); then
         success "No world-writable files in sensitive system paths."
-        record_finding "PASS" "SYSMAINT_SECURITY_WORLD_WRITABLE_OK" \
+        record_finding "PASS" "KNOWNSTATE_SECURITY_WORLD_WRITABLE_OK" \
             "No world-writable files or non-sticky directories in sensitive paths" \
             "Scanned $scanned root(s) with -xdev -maxdepth $WORLD_WRITABLE_MAX_DEPTH" ""
         return
@@ -271,7 +271,7 @@ check_world_writable_paths() {
         sample+="${sample:+, }$path"
     done
 
-    record_finding "WARN" "SYSMAINT_SECURITY_WORLD_WRITABLE" \
+    record_finding "WARN" "KNOWNSTATE_SECURITY_WORLD_WRITABLE" \
         "${#matches[@]} world-writable entry(ies) under /etc or /usr/local/{bin,sbin}" \
         "$sample" ""
 }
@@ -281,28 +281,28 @@ check_world_writable_paths() {
 # ------------------------------------------------------------
 
 # Tests source this module to exercise helpers without a full audit run.
-if [[ -n "${SYSMAINT_SECURITY_NO_AUTORUN:-}" ]]; then
+if [[ -n "${KNOWNSTATE_SECURITY_NO_AUTORUN:-}" ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
 while (( $# > 0 )); do
     case "$1" in
         --full)
-            SYSMAINT_TERMINAL_DETAIL="full"
+            KNOWNSTATE_TERMINAL_DETAIL="full"
             ;;
         --quiet)
-            SYSMAINT_TERMINAL_DETAIL="quiet"
+            KNOWNSTATE_TERMINAL_DETAIL="quiet"
             ;;
         --notify)
-            SYSMAINT_NOTIFY_REQUESTED=1
+            KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         help|-h|--help)
-            info "Usage: sysmaint security [--full|--quiet] [--notify]"
+            info "Usage: knownstate security [--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected security arguments: $*"
-            info "Usage: sysmaint security [--full|--quiet] [--notify]"
+            info "Usage: knownstate security [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -323,11 +323,11 @@ run_security_audit() {
     check_world_writable_paths
 }
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" == "1" ]]; then
     # overview.sh composes the master report; keep this capture unchanged.
     run_security_audit
     finalize_findings
 else
-    sysmaint_report_module "security" "SYSMAINT SECURITY AUDIT" \
-        run_security_audit "sysmaint security --full"
+    knownstate_report_module "security" "KNOWNSTATE SECURITY AUDIT" \
+        run_security_audit "knownstate security --full"
 fi

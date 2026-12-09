@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Backup and Recovery
+# KNOWNSTATE - Backup and Recovery
 # File: modules/backup/backup.sh
 # ============================================================
 
@@ -9,11 +9,11 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
-SYSMAINT_CONFIG="${SYSMAINT_SETTINGS_FILE:-$SYSMAINT_ROOT/config/settings.conf}"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
+KNOWNSTATE_CONFIG="${KNOWNSTATE_SETTINGS_FILE:-$KNOWNSTATE_ROOT/config/settings.conf}"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 # Temporary files and extraction staging created by this module.
 TEMP_FILES=()
@@ -41,14 +41,14 @@ trap cleanup_temporary_files EXIT
 
 show_help() {
     cat <<'HELP'
-SYSMAINT BACKUP AND RECOVERY
+KNOWNSTATE BACKUP AND RECOVERY
 
 Usage:
-    sysmaint backup help
-    sysmaint backup inspect
-    sysmaint backup create DESTINATION [project|home]
-    sysmaint backup list DESTINATION
-    sysmaint backup verify ARCHIVE
+    knownstate backup help
+    knownstate backup inspect
+    knownstate backup create DESTINATION [project|home]
+    knownstate backup list DESTINATION
+    knownstate backup verify ARCHIVE
 
 Commands:
 
@@ -60,7 +60,7 @@ Commands:
         Create a compressed backup on an existing destination.
 
         project:
-            Back up ~/SystemMaintenance.
+            Back up ~/Knownstate.
 
         home:
             Back up the user's home directory, including hidden
@@ -72,7 +72,7 @@ Commands:
                 .local/share/Trash
 
     list
-        List SysMaint backup archives in a destination directory.
+        List Knownstate backup archives in a destination directory.
 
     verify
         Verify a backup archive's SHA-256 checksum, gzip integrity,
@@ -200,7 +200,7 @@ backup_create() {
     # Scope validation.
     case "$scope" in
         project)
-            source_path="$SYSMAINT_ROOT"
+            source_path="$KNOWNSTATE_ROOT"
             ;;
         home)
             source_path="$HOME"
@@ -305,7 +305,7 @@ backup_create() {
     source_name=$(basename -- "$source_path")
 
     timestamp=$(date '+%Y%m%d_%H%M%S')
-    filename="sysmaint-${scope}-${timestamp}.tar.gz"
+    filename="knownstate-${scope}-${timestamp}.tar.gz"
     final_archive="$destination/$filename"
 
 	if [[ "$auto_confirm" == "--yes" ]]; then
@@ -447,19 +447,19 @@ backup_list() {
 
     local -a archives=()
 
-    section "Available SysMaint Backups"
+    section "Available Knownstate Backups"
 
     mapfile -t archives < <(
         find "$destination" \
             -maxdepth 1 \
             -type f \
-            -name 'sysmaint-*.tar.gz' \
+            -name 'knownstate-*.tar.gz' \
             -printf '%f\n' |
             sort
     )
 
     if (( ${#archives[@]} == 0 )); then
-        info "No SysMaint backup archives found."
+        info "No Knownstate backup archives found."
         return 0
     fi
 
@@ -626,7 +626,7 @@ backup_test_restore() {
     success "Tar archive structure verified (${member_count} members)."
 
     # Extract only into an isolated staging directory under /tmp.
-    if ! staging=$(mktemp -d "${TMPDIR:-/tmp}/sysmaint-restore.XXXXXX"); then
+    if ! staging=$(mktemp -d "${TMPDIR:-/tmp}/knownstate-restore.XXXXXX"); then
         error "Could not create an isolated staging directory."
         return 1
     fi
@@ -710,51 +710,51 @@ case "${1:-help}" in
 
     inspect)
         if (( $# != 1 )); then
-            error "Usage: sysmaint backup inspect"
+            error "Usage: knownstate backup inspect"
             exit 2
         fi
 
-        sysmaint_init
+        knownstate_init
         backup_inspect
         ;;
 
     create)
         if (( $# < 2 || $# > 4 )); then
-            error "Usage: sysmaint backup create DESTINATION [project|home] [--yes]"
+            error "Usage: knownstate backup create DESTINATION [project|home] [--yes]"
             exit 2
         fi
 
-        sysmaint_init
+        knownstate_init
         backup_create "$2" "${3:-project}" "${4:-}"
         ;;
 
     list)
         if (( $# != 2 )); then
-            error "Usage: sysmaint backup list DESTINATION"
+            error "Usage: knownstate backup list DESTINATION"
             exit 2
         fi
 
-        sysmaint_init
+        knownstate_init
         backup_list "$2"
         ;;
 
     verify)
         if (( $# != 2 )); then
-            error "Usage: sysmaint backup verify ARCHIVE"
+            error "Usage: knownstate backup verify ARCHIVE"
             exit 2
         fi
 
-        sysmaint_init
+        knownstate_init
         backup_verify "$2"
         ;;
 
     test-restore)
         if (( $# != 2 )); then
-            error "Usage: sysmaint backup test-restore ARCHIVE"
+            error "Usage: knownstate backup test-restore ARCHIVE"
             exit 2
         fi
 
-        sysmaint_init
+        knownstate_init
         backup_test_restore "$2"
         ;;
 

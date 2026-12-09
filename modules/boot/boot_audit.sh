@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Boot, Kernel & System Failure Audit Module
+# KNOWNSTATE - Boot, Kernel & System Failure Audit Module
 # File: modules/boot/boot_audit.sh
 # Version: 0.7.0
 # Read-only analysis of boot timing, categorized kernel faults,
@@ -12,12 +12,12 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="$KNOWNSTATE_ROOT/config/settings.conf"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 BOOT_WARN_SECONDS="${BOOT_WARN_SECONDS:-60}"
 JOURNAL_WARN_DISTINCT_SIGNATURES="${JOURNAL_WARN_DISTINCT_SIGNATURES:-8}"
@@ -165,12 +165,12 @@ PY
         if awk -v t="$total_sec" -v w="$BOOT_WARN_SECONDS" 'BEGIN { exit !(t > w) }'; then
             notice "Total boot duration (${total_sec}s) exceeded ${BOOT_WARN_SECONDS}s threshold."
             systemd-analyze blame 2>/dev/null | head -n 5 | sed 's/^/  /' || true
-            record_finding "NOTICE" "SYSMAINT_BOOT_TIME_SLOW" \
+            record_finding "NOTICE" "KNOWNSTATE_BOOT_TIME_SLOW" \
                 "Total system boot duration (${total_sec}s) exceeded ${BOOT_WARN_SECONDS}s" \
                 "$analyze_line" ""
         else
             success "Total boot duration (${total_sec}s) is within ${BOOT_WARN_SECONDS}s threshold."
-            record_finding "PASS" "SYSMAINT_BOOT_TIME_OK" \
+            record_finding "PASS" "KNOWNSTATE_BOOT_TIME_OK" \
                 "System boot duration (${total_sec}s) is within expected threshold" "" ""
         fi
     fi
@@ -206,7 +206,7 @@ check_kernel_health() {
         mem_count=$(count_lines "$mem_lines")
         warning "Kernel memory-pressure / OOM events: ${mem_count}"
         print_samples "$mem_lines"
-        record_finding "WARN" "SYSMAINT_KERNEL_MEMORY_PRESSURE" \
+        record_finding "WARN" "KNOWNSTATE_KERNEL_MEMORY_PRESSURE" \
             "Kernel logged ${mem_count} OOM or memory-pressure line(s) during this boot" \
             "journalctl -k -b matched ${mem_count} memory-pressure line(s)" ""
         ((category_count += 1))
@@ -222,7 +222,7 @@ check_kernel_health() {
         fi
         warning "Kernel storage / filesystem errors: ${storage_count}"
         print_samples "$storage_lines"
-        record_finding "$storage_severity" "SYSMAINT_KERNEL_STORAGE_ERRORS" \
+        record_finding "$storage_severity" "KNOWNSTATE_KERNEL_STORAGE_ERRORS" \
             "Kernel logged ${storage_count} storage or filesystem error line(s)" \
             "journalctl -k -b matched ${storage_count} storage line(s)" ""
         ((category_count += 1))
@@ -233,7 +233,7 @@ check_kernel_health() {
         hardware_count=$(count_lines "$hardware_lines")
         warning "Kernel hardware / firmware / driver errors: ${hardware_count}"
         print_samples "$hardware_lines"
-        record_finding "WARN" "SYSMAINT_KERNEL_HARDWARE_ERRORS" \
+        record_finding "WARN" "KNOWNSTATE_KERNEL_HARDWARE_ERRORS" \
             "Kernel logged ${hardware_count} hardware, firmware, or driver error line(s)" \
             "journalctl -k -b matched ${hardware_count} hardware/driver line(s)" ""
         ((category_count += 1))
@@ -244,7 +244,7 @@ check_kernel_health() {
         other_count=$(count_lines "$other_lines")
         warning "Other kernel fault signatures (oops/panic/segfault): ${other_count}"
         print_samples "$other_lines"
-        record_finding "WARN" "SYSMAINT_KERNEL_ERRORS" \
+        record_finding "WARN" "KNOWNSTATE_KERNEL_ERRORS" \
             "Kernel logged ${other_count} uncategorized fault line(s)" \
             "journalctl -k -b matched ${other_count} other fault line(s)" ""
         ((category_count += 1))
@@ -252,7 +252,7 @@ check_kernel_health() {
 
     if (( category_count == 0 )); then
         success "No kernel oops, OOM, storage, or hardware error signatures in current boot."
-        record_finding "PASS" "SYSMAINT_KERNEL_HEALTH_OK" \
+        record_finding "PASS" "KNOWNSTATE_KERNEL_HEALTH_OK" \
             "No kernel oops, panic, or OOM events detected in current boot" "" ""
     fi
 }
@@ -295,7 +295,7 @@ check_boot_journal() {
         mount_count=$(count_lines "$mount_lines")
         warning "Boot-time mount / filesystem-check errors: ${mount_count}"
         print_samples "$mount_lines"
-        record_finding "WARN" "SYSMAINT_BOOT_MOUNT_ERRORS" \
+        record_finding "WARN" "KNOWNSTATE_BOOT_MOUNT_ERRORS" \
             "Boot journal logged ${mount_count} mount or filesystem-check error line(s)" \
             "journalctl -p 3 -b matched ${mount_count} mount line(s)" ""
         ((category_count += 1))
@@ -336,7 +336,7 @@ check_boot_journal() {
         if (( ${#transient_units[@]} > 0 )); then
             warning "Boot-time unit start failures not currently failed: ${#transient_units[@]}"
             printf '  %s\n' "${transient_units[@]}"
-            record_finding "WARN" "SYSMAINT_BOOT_UNIT_FAILURES" \
+            record_finding "WARN" "KNOWNSTATE_BOOT_UNIT_FAILURES" \
                 "Systemd units failed to start during boot: ${transient_units[*]}" \
                 "journalctl -p 3 -b recorded start failures for ${transient_units[*]}" ""
             ((category_count += 1))
@@ -347,7 +347,7 @@ check_boot_journal() {
             unit_count=$(count_lines "$unit_lines")
             warning "Boot journal contains ${unit_count} unit start/dependency failure line(s)."
             print_samples "$unit_lines"
-            record_finding "WARN" "SYSMAINT_BOOT_UNIT_FAILURES" \
+            record_finding "WARN" "KNOWNSTATE_BOOT_UNIT_FAILURES" \
                 "Boot journal logged ${unit_count} unit start or dependency failure line(s)" \
                 "journalctl -p 3 -b matched ${unit_count} unit-failure line(s)" ""
             ((category_count += 1))
@@ -376,7 +376,7 @@ check_boot_journal() {
             sed -E 's/[0-9]+/N/g' |
             sort | uniq -c | sort -rn | head -n 3 |
             sed 's/^/  /' || true
-        record_finding "$generic_severity" "SYSMAINT_JOURNAL_ERRORS" \
+        record_finding "$generic_severity" "KNOWNSTATE_JOURNAL_ERRORS" \
             "Boot journal has ${generic_count} uncategorized error-priority line(s) across ${generic_distinct} signature(s)" \
             "journalctl -p 3 -b after category filtering" ""
         ((category_count += 1))
@@ -400,7 +400,7 @@ check_boot_journal() {
             if (( recurring_count > 0 )); then
                 notice "${recurring_count} error signature(s) recurred from the previous boot:"
                 printf '%s\n' "$recurring" | head -n 3 | cut -c1-120 | sed 's/^/  /' || true
-                record_finding "NOTICE" "SYSMAINT_JOURNAL_RECURRING_ERRORS" \
+                record_finding "NOTICE" "KNOWNSTATE_JOURNAL_RECURRING_ERRORS" \
                     "${recurring_count} error signature(s) recurred from the previous boot" \
                     "journalctl -b -1 -p 3 comparison matched ${recurring_count} signature(s)" ""
             fi
@@ -409,7 +409,7 @@ check_boot_journal() {
 
     if (( category_count == 0 )); then
         success "No categorized error-priority journal entries in current boot."
-        record_finding "PASS" "SYSMAINT_JOURNAL_ERRORS_NONE" \
+        record_finding "PASS" "KNOWNSTATE_JOURNAL_ERRORS_NONE" \
             "No categorized error-priority journal entries in current boot" "" ""
     fi
 }
@@ -423,7 +423,7 @@ check_crash_dumps() {
 
     if [[ ! -d /var/crash ]]; then
         success "/var/crash directory does not exist (0 crash reports)."
-        record_finding "PASS" "SYSMAINT_CRASH_DUMPS_NONE" \
+        record_finding "PASS" "KNOWNSTATE_CRASH_DUMPS_NONE" \
             "No crash reports found in /var/crash" "" ""
         return
     fi
@@ -433,7 +433,7 @@ check_crash_dumps() {
 
     if (( ${#crashes[@]} == 0 )); then
         success "No crash report files found in /var/crash."
-        record_finding "PASS" "SYSMAINT_CRASH_DUMPS_NONE" \
+        record_finding "PASS" "KNOWNSTATE_CRASH_DUMPS_NONE" \
             "No crash reports found in /var/crash" "" ""
     else
         notice "Found ${#crashes[@]} crash artifact(s) in /var/crash:"
@@ -441,7 +441,7 @@ check_crash_dumps() {
         for c in "${crashes[@]}"; do
             printf '  %s\n' "$(basename "$c")"
         done
-        record_finding "NOTICE" "SYSMAINT_CRASH_DUMPS_FOUND" \
+        record_finding "NOTICE" "KNOWNSTATE_CRASH_DUMPS_FOUND" \
             "Found ${#crashes[@]} crash report file(s) in /var/crash" \
             "Files: $(basename -a "${crashes[@]}" | tr '\n' ' ')" ""
     fi
@@ -452,28 +452,28 @@ check_crash_dumps() {
 # ------------------------------------------------------------
 
 # Tests source this module to exercise helpers without a full audit run.
-if [[ -n "${SYSMAINT_BOOT_AUDIT_NO_AUTORUN:-}" ]]; then
+if [[ -n "${KNOWNSTATE_BOOT_AUDIT_NO_AUTORUN:-}" ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
 while (( $# > 0 )); do
     case "$1" in
         --full)
-            SYSMAINT_TERMINAL_DETAIL="full"
+            KNOWNSTATE_TERMINAL_DETAIL="full"
             ;;
         --quiet)
-            SYSMAINT_TERMINAL_DETAIL="quiet"
+            KNOWNSTATE_TERMINAL_DETAIL="quiet"
             ;;
         --notify)
-            SYSMAINT_NOTIFY_REQUESTED=1
+            KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         help|-h|--help)
-            info "Usage: sysmaint boot [--full|--quiet] [--notify]"
+            info "Usage: knownstate boot [--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected boot arguments: $*"
-            info "Usage: sysmaint boot [--full|--quiet] [--notify]"
+            info "Usage: knownstate boot [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -491,11 +491,11 @@ run_boot_audit() {
     check_crash_dumps
 }
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" == "1" ]]; then
     # overview.sh composes the master report; keep this capture unchanged.
     run_boot_audit
     finalize_findings
 else
-    sysmaint_report_module "boot" "SYSMAINT BOOT & KERNEL AUDIT" \
-        run_boot_audit "sysmaint boot --full"
+    knownstate_report_module "boot" "KNOWNSTATE BOOT & KERNEL AUDIT" \
+        run_boot_audit "knownstate boot --full"
 fi

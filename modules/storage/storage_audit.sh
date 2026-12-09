@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Storage Audit Module
+# KNOWNSTATE - Storage Audit Module
 # File: modules/storage/storage_audit.sh
 # Version: 0.7.0
 # Read-only disk usage, large files, and duplicate summary
@@ -11,12 +11,12 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
-SYSMAINT_CONFIG="$SYSMAINT_ROOT/config/settings.conf"
-sysmaint_source_settings "$SYSMAINT_CONFIG"
+KNOWNSTATE_CONFIG="$KNOWNSTATE_ROOT/config/settings.conf"
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
 
 LARGE_FILE_SIZE="${LARGE_FILE_SIZE:-+500M}"
 OLD_DOWNLOAD_DAYS="${OLD_DOWNLOAD_DAYS:-180}"
@@ -76,7 +76,7 @@ check_large_files() {
 
     if (( ${#large_files[@]} == 0 )); then
         success "No files larger than ${LARGE_FILE_SIZE} found in $HOME."
-        record_finding "PASS" "SYSMAINT_LARGE_FILES_NONE" \
+        record_finding "PASS" "KNOWNSTATE_LARGE_FILES_NONE" \
             "No files larger than ${LARGE_FILE_SIZE} found in $HOME" "" ""
         return
     fi
@@ -90,7 +90,7 @@ check_large_files() {
         printf '  %-10s  %s\n' "$size_hr" "$file_path"
     done
 
-    record_finding "NOTICE" "SYSMAINT_LARGE_FILES_FOUND" \
+    record_finding "NOTICE" "KNOWNSTATE_LARGE_FILES_FOUND" \
         "Found ${#large_files[@]} large file(s) exceeding ${LARGE_FILE_SIZE} in $HOME" \
         "Top consumer: ${large_files[0]#*$'\t'}" ""
 }
@@ -112,13 +112,13 @@ check_old_downloads() {
 
     if (( old_count == 0 )); then
         success "No files older than ${OLD_DOWNLOAD_DAYS} days in Downloads."
-        record_finding "PASS" "SYSMAINT_OLD_DOWNLOADS_NONE" \
+        record_finding "PASS" "KNOWNSTATE_OLD_DOWNLOADS_NONE" \
             "No stale files older than ${OLD_DOWNLOAD_DAYS} days in Downloads" "" ""
     else
         notice "Found ${old_count} file(s) in Downloads older than ${OLD_DOWNLOAD_DAYS} days."
         find "$HOME/Downloads" -type f -mtime "+${OLD_DOWNLOAD_DAYS}" \
             -printf '  %TY-%Tm-%Td  %p\n' 2>/dev/null | sort | head -n 15 || true
-        record_finding "NOTICE" "SYSMAINT_OLD_DOWNLOADS_FOUND" \
+        record_finding "NOTICE" "KNOWNSTATE_OLD_DOWNLOADS_FOUND" \
             "Found ${old_count} file(s) in Downloads older than ${OLD_DOWNLOAD_DAYS} days" \
             "Directory: $HOME/Downloads" ""
     fi
@@ -131,7 +131,7 @@ check_old_downloads() {
 check_duplicate_summary() {
     section "Duplicate File Scan Summary"
 
-    local report_dir="$SYSMAINT_ROOT/reports"
+    local report_dir="$KNOWNSTATE_ROOT/reports"
     local latest_dup=""
 
     if [[ -d "$report_dir" ]]; then
@@ -139,8 +139,8 @@ check_duplicate_summary() {
     fi
 
     if [[ -z "$latest_dup" || ! -f "$latest_dup" ]]; then
-        info "No duplicate scan report found yet. Run 'sysmaint duplicates' to scan."
-        record_finding "INFO" "SYSMAINT_DUPLICATE_NO_SCAN" \
+        info "No duplicate scan report found yet. Run 'knownstate duplicates' to scan."
+        record_finding "INFO" "KNOWNSTATE_DUPLICATE_NO_SCAN" \
             "No prior duplicate file scan report exists" "" ""
         return
     fi
@@ -183,11 +183,11 @@ PY
 
     if (( dup_rows == 0 )); then
         success "Zero duplicate files recorded in latest scan."
-        record_finding "PASS" "SYSMAINT_DUPLICATE_NONE" \
+        record_finding "PASS" "KNOWNSTATE_DUPLICATE_NONE" \
             "Latest duplicate scan found zero duplicate files" "" ""
     elif [[ -n "$tier_counts" ]]; then
         notice "Latest scan lists ${dup_rows} duplicate file entries (Tier 1: ${tier1}, Tier 2: ${tier2}, Tier 3: ${tier3})."
-        record_finding "NOTICE" "SYSMAINT_DUPLICATE_FILES" \
+        record_finding "NOTICE" "KNOWNSTATE_DUPLICATE_FILES" \
             "Latest duplicate scan lists ${dup_rows} duplicate file entries" \
             "Report: $(basename "$latest_dup"); Tier 1: ${tier1}; Tier 2: ${tier2}; Tier 3 (hidden/sensitive): ${tier3}" ""
 
@@ -196,7 +196,7 @@ PY
         fi
     else
         notice "Latest scan lists ${dup_rows} duplicate file entries."
-        record_finding "NOTICE" "SYSMAINT_DUPLICATE_FILES" \
+        record_finding "NOTICE" "KNOWNSTATE_DUPLICATE_FILES" \
             "Latest duplicate scan lists ${dup_rows} duplicate file entries" \
             "Report: $(basename "$latest_dup") (pre-tier format; rescan for tiers)" ""
     fi
@@ -234,7 +234,7 @@ check_mount_integrity() {
     if [[ -n "$ro_mounts" ]]; then
         critical "Read-only block filesystem mount(s) detected:"
         printf '  %s\n' "$ro_mounts"
-        record_finding "CRITICAL" "SYSMAINT_RO_MOUNT_DETECTED" \
+        record_finding "CRITICAL" "KNOWNSTATE_RO_MOUNT_DETECTED" \
             "One or more block filesystems are mounted read-only" \
             "$ro_mounts" ""
         mount_issues=1
@@ -243,7 +243,7 @@ check_mount_integrity() {
     if [[ -n "$missing_mounts" ]]; then
         warning "Configured /etc/fstab mount(s) are not currently mounted:"
         printf '%b' "$missing_mounts" | sed 's/^/  /'
-        record_finding "WARN" "SYSMAINT_FSTAB_MISSING_MOUNT" \
+        record_finding "WARN" "KNOWNSTATE_FSTAB_MISSING_MOUNT" \
             "One or more /etc/fstab entries are not mounted" \
             "$(printf '%b' "$missing_mounts" | tr '\n' '; ')" ""
         mount_issues=1
@@ -251,7 +251,7 @@ check_mount_integrity() {
 
     if (( mount_issues == 0 )); then
         success "All /etc/fstab block filesystems are mounted read-write cleanly."
-        record_finding "PASS" "SYSMAINT_MOUNTS_OK" \
+        record_finding "PASS" "KNOWNSTATE_MOUNTS_OK" \
             "All configured filesystems are mounted read-write cleanly" "" ""
     fi
 }
@@ -261,28 +261,28 @@ check_mount_integrity() {
 # ------------------------------------------------------------
 
 # Tests source this module to exercise helpers without a full audit run.
-if [[ -n "${SYSMAINT_STORAGE_AUDIT_NO_AUTORUN:-}" ]]; then
+if [[ -n "${KNOWNSTATE_STORAGE_AUDIT_NO_AUTORUN:-}" ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
 while (( $# > 0 )); do
     case "$1" in
         --full)
-            SYSMAINT_TERMINAL_DETAIL="full"
+            KNOWNSTATE_TERMINAL_DETAIL="full"
             ;;
         --quiet)
-            SYSMAINT_TERMINAL_DETAIL="quiet"
+            KNOWNSTATE_TERMINAL_DETAIL="quiet"
             ;;
         --notify)
-            SYSMAINT_NOTIFY_REQUESTED=1
+            KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         help|-h|--help)
-            info "Usage: sysmaint storage [--full|--quiet] [--notify]"
+            info "Usage: knownstate storage [--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected storage arguments: $*"
-            info "Usage: sysmaint storage [--full|--quiet] [--notify]"
+            info "Usage: knownstate storage [--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
@@ -302,11 +302,11 @@ run_storage_audit() {
     check_duplicate_summary
 }
 
-if [[ "${SYSMAINT_OVERVIEW_MODE:-0}" == "1" ]]; then
+if [[ "${KNOWNSTATE_OVERVIEW_MODE:-0}" == "1" ]]; then
     # overview.sh composes the master report; keep this capture unchanged.
     run_storage_audit
     finalize_findings
 else
-    sysmaint_report_module "storage" "SYSMAINT STORAGE AUDIT" \
-        run_storage_audit "sysmaint storage --full"
+    knownstate_report_module "storage" "KNOWNSTATE STORAGE AUDIT" \
+        run_storage_audit "knownstate storage --full"
 fi

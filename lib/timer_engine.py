@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # ============================================================
-# SYSMAINT - Report Timer Engine
+# KNOWNSTATE - Report Timer Engine
 # File: lib/timer_engine.py
 # Version: 0.7.0
 # Validates report intervals and renders unprivileged systemd
@@ -65,7 +65,7 @@ FRIENDLY_CALENDARS = {
     "monthly": "*-*-01 06:00:00",
 }
 
-DEFAULT_INSTALL_DIR = "SystemMaintenance"
+DEFAULT_INSTALL_DIR = "Knownstate"
 
 
 class IntervalError(ValueError):
@@ -118,14 +118,14 @@ def normalize_interval(value: str) -> str:
 def render_service(report: str, root: str, home: str) -> str:
     default_root = Path(home) / DEFAULT_INSTALL_DIR
     if Path(root) == default_root:
-        executable = '"%h/SystemMaintenance/sysmaint"'
+        executable = '"%h/Knownstate/knownstate"'
     else:
-        executable = f'"{Path(root) / "sysmaint"}"'
+        executable = f'"{Path(root) / "knownstate"}"'
 
     return "\n".join(
         [
             "[Unit]",
-            f"Description=Sysmaint scheduled {report} report",
+            f"Description=Knownstate scheduled {report} report",
             "",
             "[Service]",
             "Type=oneshot",
@@ -140,12 +140,12 @@ def render_timer(report: str, oncalendar: str) -> str:
     return "\n".join(
         [
             "[Unit]",
-            f"Description=Sysmaint scheduled {report} report timer",
+            f"Description=Knownstate scheduled {report} report timer",
             "",
             "[Timer]",
             f"OnCalendar={oncalendar}",
             "Persistent=true",
-            f"Unit=sysmaint-report-{report}.service",
+            f"Unit=knownstate-report-{report}.service",
             "",
             "[Install]",
             "WantedBy=timers.target",

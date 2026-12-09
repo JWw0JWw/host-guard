@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ============================================================
-# SYSMAINT - Toolkit Self-Test & Integrity Verification
+# KNOWNSTATE - Toolkit Self-Test & Integrity Verification
 # File: modules/selftest/selftest.sh
 # Version: 0.7.0
 # Verifies syntax, catalog integrity, and findings engine logic
@@ -11,20 +11,20 @@ set -o nounset
 set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-SYSMAINT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+KNOWNSTATE_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
-source "$SYSMAINT_ROOT/lib/common.sh"
+source "$KNOWNSTATE_ROOT/lib/common.sh"
 
 # Keep every report/notification artifact in a sandbox. Automatic retention
 # runs during module tests and must never prune the user's live reports.
-SYSMAINT_REPORTS_DIR=$(mktemp -d "/tmp/sysmaint_selftest_reports.XXXXXX")
-SYSMAINT_NOTIFY_STATE_DIR=$(mktemp -d "/tmp/sysmaint_selftest_notify.XXXXXX")
-SYSMAINT_LOG_FILE="$SYSMAINT_NOTIFY_STATE_DIR/sysmaint.log"
-export SYSMAINT_REPORTS_DIR SYSMAINT_NOTIFY_STATE_DIR
+KNOWNSTATE_REPORTS_DIR=$(mktemp -d "/tmp/knownstate_selftest_reports.XXXXXX")
+KNOWNSTATE_NOTIFY_STATE_DIR=$(mktemp -d "/tmp/knownstate_selftest_notify.XXXXXX")
+KNOWNSTATE_LOG_FILE="$KNOWNSTATE_NOTIFY_STATE_DIR/knownstate.log"
+export KNOWNSTATE_REPORTS_DIR KNOWNSTATE_NOTIFY_STATE_DIR
 # Tests reassign these variables while exercising sandboxes, so the cleanup
 # trap must hold its own copies or it deletes the wrong (or no) directories.
-SELFTEST_SANDBOX_REPORTS="$SYSMAINT_REPORTS_DIR"
-SELFTEST_SANDBOX_NOTIFY="$SYSMAINT_NOTIFY_STATE_DIR"
+SELFTEST_SANDBOX_REPORTS="$KNOWNSTATE_REPORTS_DIR"
+SELFTEST_SANDBOX_NOTIFY="$KNOWNSTATE_NOTIFY_STATE_DIR"
 trap 'rm -rf -- "$SELFTEST_SANDBOX_REPORTS" "$SELFTEST_SANDBOX_NOTIFY"' EXIT
 
 PASS_COUNT=0
@@ -40,16 +40,16 @@ record_fail() {
     ((FAIL_COUNT += 1))
 }
 
-# True only when SYSMAINT_ROOT is itself the work-tree top level. A source
+# True only when KNOWNSTATE_ROOT is itself the work-tree top level. A source
 # extract nested inside an unrelated repository answers `--is-inside-work-tree`
 # but is not that repository, and its empty `git ls-files` would prune every
 # mirror.
 is_work_tree() {
     local toplevel
 
-    toplevel=$(git -C "$SYSMAINT_ROOT" rev-parse --show-toplevel 2>/dev/null) || return 1
+    toplevel=$(git -C "$KNOWNSTATE_ROOT" rev-parse --show-toplevel 2>/dev/null) || return 1
     [[ -n "$toplevel" ]] || return 1
-    [[ "$toplevel" == "$(cd -- "$SYSMAINT_ROOT" && pwd -P)" ]]
+    [[ "$toplevel" == "$(cd -- "$KNOWNSTATE_ROOT" && pwd -P)" ]]
 }
 
 # ------------------------------------------------------------
@@ -60,27 +60,27 @@ test_core_files() {
     section "1. Core Files & Executables"
 
     local -a required_files=(
-        "$SYSMAINT_ROOT/sysmaint"
-        "$SYSMAINT_ROOT/lib/common.sh"
-        "$SYSMAINT_ROOT/lib/findings_engine.py"
-        "$SYSMAINT_ROOT/config/settings.conf"
-        "$SYSMAINT_ROOT/config/diagnostic_catalog.json"
-        "$SYSMAINT_ROOT/scripts/sync_txt_mirror.sh"
+        "$KNOWNSTATE_ROOT/knownstate"
+        "$KNOWNSTATE_ROOT/lib/common.sh"
+        "$KNOWNSTATE_ROOT/lib/findings_engine.py"
+        "$KNOWNSTATE_ROOT/config/settings.conf"
+        "$KNOWNSTATE_ROOT/config/diagnostic_catalog.json"
+        "$KNOWNSTATE_ROOT/scripts/sync_txt_mirror.sh"
     )
 
     local f
     for f in "${required_files[@]}"; do
         if [[ -f "$f" ]]; then
-            record_pass "Found: ${f#$SYSMAINT_ROOT/}"
+            record_pass "Found: ${f#$KNOWNSTATE_ROOT/}"
         else
-            record_fail "Missing required file: ${f#$SYSMAINT_ROOT/}"
+            record_fail "Missing required file: ${f#$KNOWNSTATE_ROOT/}"
         fi
     done
 
-    if [[ -x "$SYSMAINT_ROOT/sysmaint" ]]; then
-        record_pass "sysmaint entrypoint is executable"
+    if [[ -x "$KNOWNSTATE_ROOT/knownstate" ]]; then
+        record_pass "knownstate entrypoint is executable"
     else
-        record_fail "sysmaint entrypoint is not executable"
+        record_fail "knownstate entrypoint is not executable"
     fi
 }
 
@@ -94,20 +94,20 @@ test_code_syntax() {
     local sh_file
     while IFS= read -r sh_file; do
         if bash -n "$sh_file" 2>/dev/null; then
-            record_pass "Bash syntax OK: ${sh_file#$SYSMAINT_ROOT/}"
+            record_pass "Bash syntax OK: ${sh_file#$KNOWNSTATE_ROOT/}"
         else
-            record_fail "Bash syntax ERROR: ${sh_file#$SYSMAINT_ROOT/}"
+            record_fail "Bash syntax ERROR: ${sh_file#$KNOWNSTATE_ROOT/}"
         fi
-    done < <(find "$SYSMAINT_ROOT" -maxdepth 3 \( -name '*.sh' -o -name 'sysmaint' \) -type f | sort)
+    done < <(find "$KNOWNSTATE_ROOT" -maxdepth 3 \( -name '*.sh' -o -name 'knownstate' \) -type f | sort)
 
     local py_file
     while IFS= read -r py_file; do
         if python3 -m py_compile "$py_file" 2>/dev/null; then
-            record_pass "Python syntax OK: ${py_file#$SYSMAINT_ROOT/}"
+            record_pass "Python syntax OK: ${py_file#$KNOWNSTATE_ROOT/}"
         else
-            record_fail "Python syntax ERROR: ${py_file#$SYSMAINT_ROOT/}"
+            record_fail "Python syntax ERROR: ${py_file#$KNOWNSTATE_ROOT/}"
         fi
-    done < <(find "$SYSMAINT_ROOT" -maxdepth 3 -name '*.py' -type f | sort)
+    done < <(find "$KNOWNSTATE_ROOT" -maxdepth 3 -name '*.py' -type f | sort)
 }
 
 # ------------------------------------------------------------
@@ -117,7 +117,7 @@ test_code_syntax() {
 test_catalog_integrity() {
     section "3. Diagnostic Catalog & ID Cross-Reference"
 
-    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$SYSMAINT_CATALOG_FILE" >/dev/null 2>&1; then
+    if python3 "$KNOWNSTATE_FINDINGS_ENGINE" validate-catalog "$KNOWNSTATE_CATALOG_FILE" >/dev/null 2>&1; then
         record_pass "Diagnostic catalog JSON schema is valid"
     else
         record_fail "Diagnostic catalog JSON validation failed"
@@ -125,20 +125,20 @@ test_catalog_integrity() {
     fi
 
     local missing_ids
-    missing_ids=$(python3 - "$SYSMAINT_ROOT" "$SYSMAINT_CATALOG_FILE" <<'PY'
+    missing_ids=$(python3 - "$KNOWNSTATE_ROOT" "$KNOWNSTATE_CATALOG_FILE" <<'PY'
 import json, re, sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
 catalog = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")).get("findings", {})
-pattern = re.compile(r'"(SYSMAINT_[A-Z0-9_]+)"')
+pattern = re.compile(r'"(KNOWNSTATE_[A-Z0-9_]+)"')
 missing = set()
 
 for path in root.rglob("*.sh"):
     if "selftest" in path.parts:
         continue
     for match in pattern.findall(path.read_text(encoding="utf-8")):
-        if match != "SYSMAINT_UNCLASSIFIED" and match not in catalog:
+        if match != "KNOWNSTATE_UNCLASSIFIED" and match not in catalog:
             missing.add(f"{match} ({path.relative_to(root)})")
 
 for item in sorted(missing):
@@ -155,8 +155,8 @@ PY
     fi
 
     local declared_placeholders
-    declared_placeholders=$(python3 "$SYSMAINT_FINDINGS_ENGINE" \
-        list-placeholders "$SYSMAINT_CATALOG_FILE" 2>/dev/null | tr '\n' ' ' || true)
+    declared_placeholders=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" \
+        list-placeholders "$KNOWNSTATE_CATALOG_FILE" 2>/dev/null | tr '\n' ' ' || true)
     if [[ -n "$declared_placeholders" ]]; then
         record_pass "Catalog placeholder schema declares: ${declared_placeholders% }"
     else
@@ -164,8 +164,8 @@ PY
     fi
 
     local tmp_catalog
-    tmp_catalog=$(mktemp "/tmp/sysmaint_catalog.XXXXXX")
-    python3 - "$SYSMAINT_CATALOG_FILE" "$tmp_catalog" <<'PY'
+    tmp_catalog=$(mktemp "/tmp/knownstate_catalog.XXXXXX")
+    python3 - "$KNOWNSTATE_CATALOG_FILE" "$tmp_catalog" <<'PY'
 import json, sys
 from pathlib import Path
 
@@ -177,7 +177,7 @@ source["findings"][first_id].setdefault("diagnostics", []).append(
 Path(sys.argv[2]).write_text(json.dumps(source), encoding="utf-8")
 PY
 
-    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$tmp_catalog" >/dev/null 2>&1; then
+    if python3 "$KNOWNSTATE_FINDINGS_ENGINE" validate-catalog "$tmp_catalog" >/dev/null 2>&1; then
         record_fail "Catalog validation accepted an undeclared {PLACEHOLDER}"
     else
         record_pass "Catalog validation rejects undeclared {PLACEHOLDER}"
@@ -193,32 +193,32 @@ test_record_finding_contract() {
     section "5. record_finding Runtime Contract"
 
     local probe_file
-    probe_file=$(mktemp "/tmp/sysmaint_contract.XXXXXX")
+    probe_file=$(mktemp "/tmp/knownstate_contract.XXXXXX")
 
-    if ( export SYSMAINT_SHARED_FINDINGS_FILE="$probe_file"
-         source "$SYSMAINT_ROOT/lib/common.sh"
+    if ( export KNOWNSTATE_SHARED_FINDINGS_FILE="$probe_file"
+         source "$KNOWNSTATE_ROOT/lib/common.sh"
          init_findings probe
-         record_finding "BOGUS" "SYSMAINT_DISK_SPACE_OK" "invalid severity"
+         record_finding "BOGUS" "KNOWNSTATE_DISK_SPACE_OK" "invalid severity"
     ) >/dev/null 2>&1; then
         record_fail "Invalid severity was accepted by record_finding"
     else
         record_pass "Invalid severity rejected by record_finding"
     fi
 
-    if ( export SYSMAINT_SHARED_FINDINGS_FILE="$probe_file"
-         source "$SYSMAINT_ROOT/lib/common.sh"
+    if ( export KNOWNSTATE_SHARED_FINDINGS_FILE="$probe_file"
+         source "$KNOWNSTATE_ROOT/lib/common.sh"
          init_findings probe
-         record_finding "PASS" "SYSMAINT_NOT_IN_CATALOG" "unregistered ID"
+         record_finding "PASS" "KNOWNSTATE_NOT_IN_CATALOG" "unregistered ID"
     ) >/dev/null 2>&1; then
         record_fail "Unregistered Finding ID was accepted by record_finding"
     else
         record_pass "Unregistered Finding ID rejected by record_finding"
     fi
 
-    if ( export SYSMAINT_SHARED_FINDINGS_FILE="$probe_file"
-         source "$SYSMAINT_ROOT/lib/common.sh"
+    if ( export KNOWNSTATE_SHARED_FINDINGS_FILE="$probe_file"
+         source "$KNOWNSTATE_ROOT/lib/common.sh"
          init_findings probe
-         record_finding "PASS" "SYSMAINT_DISK_SPACE_OK" "valid finding"
+         record_finding "PASS" "KNOWNSTATE_DISK_SPACE_OK" "valid finding"
     ) >/dev/null 2>&1; then
         record_pass "Registered Finding ID with valid severity accepted"
     else
@@ -236,20 +236,20 @@ test_findings_engine_pipeline() {
     section "4. Findings Engine Pipeline & Placeholder Test"
 
     local tmp_findings
-    tmp_findings=$(mktemp "/tmp/sysmaint_selftest.XXXXXX")
+    tmp_findings=$(mktemp "/tmp/knownstate_selftest.XXXXXX")
 
     cat > "$tmp_findings" <<'EOF'
-2026-01-01 00:00:00	selftest	PASS	SYSMAINT_DISK_SPACE_OK	Synthetic pass check		
-2026-01-01 00:00:00	selftest	NOTICE	SYSMAINT_APT_CACHE_LARGE	Synthetic actionable notice		
-2026-01-01 00:00:00	selftest	WARN	SYSMAINT_SERVICE_FAILURE	Synthetic unit failure	unit=demo.service	UNIT=demo.service
-2026-01-01 00:00:00	selftest	CRITICAL	SYSMAINT_SECURITY_UID0_EXTRA	Synthetic critical finding	uid0=root,fake	
-2026-01-01 00:00:00	selftest	CRITICAL	SYSMAINT_RO_MOUNT_DETECTED	Synthetic read-only mount		
+2026-01-01 00:00:00	selftest	PASS	KNOWNSTATE_DISK_SPACE_OK	Synthetic pass check
+2026-01-01 00:00:00	selftest	NOTICE	KNOWNSTATE_APT_CACHE_LARGE	Synthetic actionable notice
+2026-01-01 00:00:00	selftest	WARN	KNOWNSTATE_SERVICE_FAILURE	Synthetic unit failure	unit=demo.service	UNIT=demo.service
+2026-01-01 00:00:00	selftest	CRITICAL	KNOWNSTATE_SECURITY_UID0_EXTRA	Synthetic critical finding	uid0=root,fake
+2026-01-01 00:00:00	selftest	CRITICAL	KNOWNSTATE_RO_MOUNT_DETECTED	Synthetic read-only mount
 EOF
 
     local counts_out diag_out priority_out actionable_count rendered_actionable
-    counts_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
-    diag_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview diagnostics "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
-    priority_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview priority "$tmp_findings" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
+    counts_out=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-overview counts "$tmp_findings" "$KNOWNSTATE_CATALOG_FILE" 2>/dev/null || true)
+    diag_out=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-overview diagnostics "$tmp_findings" "$KNOWNSTATE_CATALOG_FILE" 2>/dev/null || true)
+    priority_out=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-overview priority "$tmp_findings" "$KNOWNSTATE_CATALOG_FILE" 2>/dev/null || true)
     rm -f -- "$tmp_findings"
 
     if [[ "$counts_out" == "CRITICAL (Immediate Investigation Required)"$'\t'"1"$'\t'"0"$'\t'"1"$'\t'"1"$'\t'"2"$'\t'"2" ]]; then
@@ -265,14 +265,14 @@ EOF
     fi
 
     actionable_count="${counts_out##*$'\t'}"
-    rendered_actionable=$(printf '%s\n' "$diag_out" | grep -cE '^\[(CRITICAL|WARN|NOTICE)\] SYSMAINT_[A-Z0-9_]+ \[ACTIONABLE\]' || true)
+    rendered_actionable=$(printf '%s\n' "$diag_out" | grep -cE '^\[(CRITICAL|WARN|NOTICE)\] KNOWNSTATE_[A-Z0-9_]+ \[ACTIONABLE\]' || true)
     if [[ "$actionable_count" == "$rendered_actionable" ]]; then
         record_pass "ACTIONABLE count ($actionable_count) matches rendered actionable diagnostics"
     else
         record_fail "ACTIONABLE count ($actionable_count) != rendered actionable diagnostics ($rendered_actionable)"
     fi
 
-    if [[ "$diag_out" == *"[NOTICE] SYSMAINT_APT_CACHE_LARGE"*"[ACTIONABLE]"* ]]; then
+    if [[ "$diag_out" == *"[NOTICE] KNOWNSTATE_APT_CACHE_LARGE"*"[ACTIONABLE]"* ]]; then
         record_pass "ACTIONABLE NOTICE rendered in the optional/maintenance section"
     else
         record_fail "ACTIONABLE NOTICE missing from diagnostic actions"
@@ -286,28 +286,28 @@ EOF
         record_fail "Level 4 manual guidance missing from priority render"
     fi
 
-    if [[ "$diag_out" != *"SYSMAINT_RO_MOUNT_DETECTED [ACTIONABLE]"* ]]; then
+    if [[ "$diag_out" != *"KNOWNSTATE_RO_MOUNT_DETECTED [ACTIONABLE]"* ]]; then
         record_pass "Level 4 finding is not tagged ACTIONABLE"
     else
         record_fail "Level 4 finding was tagged ACTIONABLE"
     fi
 
     local investigate_out investigate_ctx_out
-    investigate_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_APT_CACHE_LARGE 2>&1 || true)
+    investigate_out=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-investigate KNOWNSTATE_APT_CACHE_LARGE 2>&1 || true)
     if [[ "$investigate_out" == *"du -sh /var/cache/apt/archives"* && "$investigate_out" == *"Guided Remediation (Level 2, requires confirmation)"* ]]; then
         record_pass "render-investigate renders catalog diagnostics and remediation"
     else
         record_fail "render-investigate output incomplete: $investigate_out"
     fi
 
-    investigate_ctx_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_SERVICE_FAILURE UNIT=demo.service 2>&1 || true)
+    investigate_ctx_out=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-investigate KNOWNSTATE_SERVICE_FAILURE UNIT=demo.service 2>&1 || true)
     if [[ "$investigate_ctx_out" == *"systemctl status demo.service --no-pager -l"* ]]; then
         record_pass "render-investigate applies {KEY} context substitution"
     else
         record_fail "render-investigate context substitution failed"
     fi
 
-    if python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_NOT_A_REAL_ID >/dev/null 2>&1; then
+    if python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-investigate KNOWNSTATE_NOT_A_REAL_ID >/dev/null 2>&1; then
         record_fail "render-investigate accepted an unknown Finding ID"
     else
         record_pass "render-investigate rejects unknown Finding IDs"
@@ -322,7 +322,7 @@ test_remediation_tiers() {
     section "6. Remediation Tiers (Levels 1-4)"
 
     local manual_out level3_out
-    manual_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_RO_MOUNT_DETECTED 2>&1 || true)
+    manual_out=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-investigate KNOWNSTATE_RO_MOUNT_DETECTED 2>&1 || true)
     if [[ "$manual_out" == *"Guided Remediation (Level 4"* \
         && "$manual_out" == *"MANUAL ONLY"* \
         && "$manual_out" != *"Command  :"* ]]; then
@@ -331,7 +331,7 @@ test_remediation_tiers() {
         record_fail "Level 4 rendered an executable command or missed guidance"
     fi
 
-    level3_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-investigate SYSMAINT_SERVICE_FAILURE UNIT=demo.service 2>&1 || true)
+    level3_out=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-investigate KNOWNSTATE_SERVICE_FAILURE UNIT=demo.service 2>&1 || true)
     if [[ "$level3_out" == *"Guided Remediation (Level 3, requires confirmation)"* \
         && "$level3_out" == *"systemctl restart demo.service"* \
         && "$level3_out" == *"Dry-run  :"* \
@@ -342,9 +342,9 @@ test_remediation_tiers() {
     fi
 
     local tier_file tier_counts tier_actionable
-    tier_file=$(mktemp "/tmp/sysmaint_tiers.XXXXXX")
-    printf '2026-01-01 00:00:00\tselftest\tCRITICAL\tSYSMAINT_RO_MOUNT_DETECTED\tSynthetic L4 finding\t\t\n' > "$tier_file"
-    tier_counts=$(python3 "$SYSMAINT_FINDINGS_ENGINE" render-overview counts "$tier_file" "$SYSMAINT_CATALOG_FILE" 2>/dev/null || true)
+    tier_file=$(mktemp "/tmp/knownstate_tiers.XXXXXX")
+    printf '2026-01-01 00:00:00\tselftest\tCRITICAL\tKNOWNSTATE_RO_MOUNT_DETECTED\tSynthetic L4 finding\t\t\n' > "$tier_file"
+    tier_counts=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-overview counts "$tier_file" "$KNOWNSTATE_CATALOG_FILE" 2>/dev/null || true)
     rm -f -- "$tier_file"
     tier_actionable="${tier_counts##*$'\t'}"
 
@@ -355,9 +355,9 @@ test_remediation_tiers() {
     fi
 
     local bad_level bad_l4_catalog
-    bad_level=$(mktemp "/tmp/sysmaint_badlevel.XXXXXX")
-    bad_l4_catalog=$(mktemp "/tmp/sysmaint_badl4.XXXXXX")
-    python3 - "$SYSMAINT_CATALOG_FILE" "$bad_level" "$bad_l4_catalog" <<'PY'
+    bad_level=$(mktemp "/tmp/knownstate_badlevel.XXXXXX")
+    bad_l4_catalog=$(mktemp "/tmp/knownstate_badl4.XXXXXX")
+    python3 - "$KNOWNSTATE_CATALOG_FILE" "$bad_level" "$bad_l4_catalog" <<'PY'
 import json, sys
 from pathlib import Path
 
@@ -388,13 +388,13 @@ bad_l4["findings"][first_id]["remediation"] = {
 Path(sys.argv[3]).write_text(json.dumps(bad_l4), encoding="utf-8")
 PY
 
-    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$bad_level" >/dev/null 2>&1; then
+    if python3 "$KNOWNSTATE_FINDINGS_ENGINE" validate-catalog "$bad_level" >/dev/null 2>&1; then
         record_fail "Invalid remediation level 5 accepted"
     else
         record_pass "Invalid remediation level 5 rejected"
     fi
 
-    if python3 "$SYSMAINT_FINDINGS_ENGINE" validate-catalog "$bad_l4_catalog" >/dev/null 2>&1; then
+    if python3 "$KNOWNSTATE_FINDINGS_ENGINE" validate-catalog "$bad_l4_catalog" >/dev/null 2>&1; then
         record_fail "Level 4 executable command accepted"
     else
         record_pass "Level 4 executable command rejected"
@@ -406,7 +406,7 @@ PY
 test_module_wiring() {
     section "8. Module Wiring & Config Hygiene"
 
-    local diagnostics_script="$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh"
+    local diagnostics_script="$KNOWNSTATE_ROOT/modules/diagnostics/diagnostics.sh"
 
     if grep -q 'init_findings "diagnostics"' "$diagnostics_script" \
         && grep -q '^finalize_findings$' "$diagnostics_script"; then
@@ -415,7 +415,7 @@ test_module_wiring() {
         record_fail "Diagnostics module lacks findings lifecycle wiring"
     fi
 
-    local settings_config="$SYSMAINT_ROOT/config/settings.conf"
+    local settings_config="$KNOWNSTATE_ROOT/config/settings.conf"
 
     if grep -qE '^BOOT_WARN_SECONDS=[0-9]+$' "$settings_config"; then
         record_pass "BOOT_WARN_SECONDS is defined in settings.conf"
@@ -425,14 +425,14 @@ test_module_wiring() {
 
     if grep -q '^DUPLICATE_MIN_SIZE_MIB=1$' "$settings_config" \
         && grep -q 'DUPLICATE_MIN_SIZE_MIB' \
-            "$SYSMAINT_ROOT/modules/storage/duplicate_scan.py"; then
+            "$KNOWNSTATE_ROOT/modules/storage/duplicate_scan.py"; then
         record_pass "Duplicate scan settings use matching MiB units"
     else
         record_fail "Duplicate scan settings are not wired consistently"
     fi
 
-    if grep -q 'DUPLICATE_SCAN_DIR' "$SYSMAINT_ROOT/sysmaint" \
-        && grep -q 'DUPLICATE_MIN_SIZE_MIB' "$SYSMAINT_ROOT/sysmaint"; then
+    if grep -q 'DUPLICATE_SCAN_DIR' "$KNOWNSTATE_ROOT/knownstate" \
+        && grep -q 'DUPLICATE_MIN_SIZE_MIB' "$KNOWNSTATE_ROOT/knownstate"; then
         record_pass "Duplicate scan CLI honors DUPLICATE_* settings"
     else
         record_fail "Duplicate scan CLI ignores DUPLICATE_* settings"
@@ -443,22 +443,22 @@ test_module_wiring() {
         overview investigate maintenance_actions backup auto_backup sync_txt_mirror \
         entrypoint selftest; do
         case "$module" in
-            diagnostics) script="$SYSMAINT_ROOT/modules/diagnostics/diagnostics.sh" ;;
-            health) script="$SYSMAINT_ROOT/modules/health/health_check.sh" ;;
-            boot) script="$SYSMAINT_ROOT/modules/boot/boot_audit.sh" ;;
-            network) script="$SYSMAINT_ROOT/modules/network/network_audit.sh" ;;
-            security) script="$SYSMAINT_ROOT/modules/security/security_audit.sh" ;;
-            packages) script="$SYSMAINT_ROOT/modules/packages/package_audit.sh" ;;
-            maintenance) script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh" ;;
-            hardware) script="$SYSMAINT_ROOT/modules/hardware/hardware_audit.sh" ;;
-            investigate) script="$SYSMAINT_ROOT/modules/investigate/investigate.sh" ;;
-            maintenance_actions) script="$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" ;;
-            backup) script="$SYSMAINT_ROOT/modules/backup/backup.sh" ;;
-            auto_backup) script="$SYSMAINT_ROOT/modules/backup/auto_backup.sh" ;;
-            sync_txt_mirror) script="$SYSMAINT_ROOT/scripts/sync_txt_mirror.sh" ;;
-            entrypoint) script="$SYSMAINT_ROOT/sysmaint" ;;
-            overview) script="$SYSMAINT_ROOT/modules/overview/overview.sh" ;;
-            selftest) script="$SYSMAINT_ROOT/modules/selftest/selftest.sh" ;;
+            diagnostics) script="$KNOWNSTATE_ROOT/modules/diagnostics/diagnostics.sh" ;;
+            health) script="$KNOWNSTATE_ROOT/modules/health/health_check.sh" ;;
+            boot) script="$KNOWNSTATE_ROOT/modules/boot/boot_audit.sh" ;;
+            network) script="$KNOWNSTATE_ROOT/modules/network/network_audit.sh" ;;
+            security) script="$KNOWNSTATE_ROOT/modules/security/security_audit.sh" ;;
+            packages) script="$KNOWNSTATE_ROOT/modules/packages/package_audit.sh" ;;
+            maintenance) script="$KNOWNSTATE_ROOT/modules/maintenance/maintenance_audit.sh" ;;
+            hardware) script="$KNOWNSTATE_ROOT/modules/hardware/hardware_audit.sh" ;;
+            investigate) script="$KNOWNSTATE_ROOT/modules/investigate/investigate.sh" ;;
+            maintenance_actions) script="$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh" ;;
+            backup) script="$KNOWNSTATE_ROOT/modules/backup/backup.sh" ;;
+            auto_backup) script="$KNOWNSTATE_ROOT/modules/backup/auto_backup.sh" ;;
+            sync_txt_mirror) script="$KNOWNSTATE_ROOT/scripts/sync_txt_mirror.sh" ;;
+            entrypoint) script="$KNOWNSTATE_ROOT/knownstate" ;;
+            overview) script="$KNOWNSTATE_ROOT/modules/overview/overview.sh" ;;
+            selftest) script="$KNOWNSTATE_ROOT/modules/selftest/selftest.sh" ;;
         esac
 
         if grep -q '^set -o pipefail$' "$script"; then
@@ -472,28 +472,28 @@ test_module_wiring() {
 test_phase7_posture() {
     section "9. Network Exposure & Security Posture"
 
-    if grep -q 'check_listening_exposure' "$SYSMAINT_ROOT/modules/network/network_audit.sh" \
-        && grep -q 'ALLOWED_EXTERNAL_PORTS' "$SYSMAINT_ROOT/modules/network/network_audit.sh"; then
+    if grep -q 'check_listening_exposure' "$KNOWNSTATE_ROOT/modules/network/network_audit.sh" \
+        && grep -q 'ALLOWED_EXTERNAL_PORTS' "$KNOWNSTATE_ROOT/modules/network/network_audit.sh"; then
         record_pass "Network audit classifies listeners with the external-port allowlist"
     else
         record_fail "Network audit misses listener exposure classification"
     fi
 
-    if grep -q 'check_security_updates' "$SYSMAINT_ROOT/modules/security/security_audit.sh" \
-        && grep -q 'apt-get -s upgrade' "$SYSMAINT_ROOT/modules/security/security_audit.sh"; then
+    if grep -q 'check_security_updates' "$KNOWNSTATE_ROOT/modules/security/security_audit.sh" \
+        && grep -q 'apt-get -s upgrade' "$KNOWNSTATE_ROOT/modules/security/security_audit.sh"; then
         record_pass "Security audit checks pending security updates read-only"
     else
         record_fail "Security audit misses pending security updates"
     fi
 
-    if grep -q 'check_security_drift' "$SYSMAINT_ROOT/modules/security/security_audit.sh" \
-        && grep -q 'security-drift' "$SYSMAINT_ROOT/lib/drift_engine.py"; then
+    if grep -q 'check_security_drift' "$KNOWNSTATE_ROOT/modules/security/security_audit.sh" \
+        && grep -q 'security-drift' "$KNOWNSTATE_ROOT/lib/drift_engine.py"; then
         record_pass "Security audit reads group/config drift from the baseline engine"
     else
         record_fail "Security audit is not wired to the security drift engine"
     fi
 
-    if grep -q '^ALLOWED_EXTERNAL_PORTS=' "$SYSMAINT_ROOT/config/settings.conf"; then
+    if grep -q '^ALLOWED_EXTERNAL_PORTS=' "$KNOWNSTATE_ROOT/config/settings.conf"; then
         record_pass "ALLOWED_EXTERNAL_PORTS is defined in settings.conf"
     else
         record_fail "ALLOWED_EXTERNAL_PORTS missing from settings.conf"
@@ -503,11 +503,11 @@ test_phase7_posture() {
 test_maintenance_remediation_loop() {
     section "7. Maintenance Detect -> Resolve -> Verify Loop"
 
-    local actions="$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh"
+    local actions="$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh"
     local engine_out
 
-    engine_out=$(python3 "$SYSMAINT_FINDINGS_ENGINE" get-remediation \
-        SYSMAINT_EXPIRED_REPORTS --catalog "$SYSMAINT_CATALOG_FILE" 2>&1 || true)
+    engine_out=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" get-remediation \
+        KNOWNSTATE_EXPIRED_REPORTS --catalog "$KNOWNSTATE_CATALOG_FILE" 2>&1 || true)
     if [[ "$engine_out" == *$'level\t1'* \
         && "$engine_out" == *$'verify\t'* \
         && "$engine_out" == *$'requires_confirm\tfalse'* ]]; then
@@ -517,41 +517,41 @@ test_maintenance_remediation_loop() {
     fi
 
     local verify_cmd
-    verify_cmd=$(python3 "$SYSMAINT_FINDINGS_ENGINE" get-remediation \
-        SYSMAINT_EXPIRED_REPORTS --catalog "$SYSMAINT_CATALOG_FILE" |
+    verify_cmd=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" get-remediation \
+        KNOWNSTATE_EXPIRED_REPORTS --catalog "$KNOWNSTATE_CATALOG_FILE" |
         awk -F'\t' '$1 == "verify" {print $2}')
     if [[ "$verify_cmd" == *"report_retention.py"* \
         && "$verify_cmd" == *" count "* \
         && "$verify_cmd" == *"--all"* \
         && "$verify_cmd" == *'${REPORT_RETENTION_DAYS:-30}'* \
-        && "$verify_cmd" == *'${SYSMAINT_SETTINGS_FILE:-'* ]]; then
+        && "$verify_cmd" == *'${KNOWNSTATE_SETTINGS_FILE:-'* ]]; then
         record_pass "Expired-report verify uses the dual-retention engine"
     else
         record_fail "Expired-report verify does not match deletion semantics: $verify_cmd"
     fi
 
-    if (source "$actions"; remediation_gate SYSMAINT_RO_MOUNT_DETECTED false 0) \
+    if (source "$actions"; remediation_gate KNOWNSTATE_RO_MOUNT_DETECTED false 0) \
         >/dev/null 2>&1; then
         record_fail "Level 4 action was not refused"
     else
         record_pass "Level 4 action refused (manual guidance only)"
     fi
 
-    if (source "$actions"; remediation_gate SYSMAINT_SERVICE_FAILURE true 0) \
+    if (source "$actions"; remediation_gate KNOWNSTATE_SERVICE_FAILURE true 0) \
         >/dev/null 2>&1; then
         record_fail "--auto accepted for Level 3 remediation"
     else
         record_pass "--auto refused for Level 3 remediation"
     fi
 
-    if (source "$actions"; remediation_gate SYSMAINT_EXPIRED_REPORTS true 0) \
+    if (source "$actions"; remediation_gate KNOWNSTATE_EXPIRED_REPORTS true 0) \
         >/dev/null 2>&1; then
         record_pass "Level 1 remediation permits non-interactive --auto"
     else
         record_fail "Level 1 remediation rejected --auto"
     fi
 
-    if (source "$actions"; load_remediation SYSMAINT_JOURNAL_SIZE_LARGE \
+    if (source "$actions"; load_remediation KNOWNSTATE_JOURNAL_SIZE_LARGE \
         && [[ -n "${REMEDIATION[verify]}" ]]); then
         record_pass "maintenance_actions reads catalog verification steps"
     else
@@ -568,13 +568,13 @@ test_maintenance_remediation_loop() {
 test_phase8_backup_test_restore() {
     section "10. Backup Test-Restore Verification"
 
-    local backup_module="$SYSMAINT_ROOT/modules/backup/backup.sh"
+    local backup_module="$KNOWNSTATE_ROOT/modules/backup/backup.sh"
     local workdir archive corrupt output status
     local staging_before staging_after
 
-    workdir=$(mktemp -d "/tmp/sysmaint_testrestore.XXXXXX")
-    archive="$workdir/sysmaint-selftest.tar.gz"
-    corrupt="$workdir/sysmaint-selftest-corrupt.tar.gz"
+    workdir=$(mktemp -d "/tmp/knownstate_testrestore.XXXXXX")
+    archive="$workdir/knownstate-selftest.tar.gz"
+    corrupt="$workdir/knownstate-selftest-corrupt.tar.gz"
 
     printf 'alpha content\n' > "$workdir/one.txt"
     mkdir -p "$workdir/nested"
@@ -588,7 +588,7 @@ test_phase8_backup_test_restore() {
 
     staging_before=$(
         find "${TMPDIR:-/tmp}" -maxdepth 1 -type d \
-            -name 'sysmaint-restore.*' 2>/dev/null | wc -l || true
+            -name 'knownstate-restore.*' 2>/dev/null | wc -l || true
     )
 
     output=$(bash "$backup_module" test-restore "$archive" 2>&1)
@@ -596,7 +596,7 @@ test_phase8_backup_test_restore() {
 
     staging_after=$(
         find "${TMPDIR:-/tmp}" -maxdepth 1 -type d \
-            -name 'sysmaint-restore.*' 2>/dev/null | wc -l || true
+            -name 'knownstate-restore.*' 2>/dev/null | wc -l || true
     )
 
     if (( status == 0 )) \
@@ -628,7 +628,7 @@ test_phase8_backup_test_restore() {
 test_phase8_duplicate_tiers() {
     section "11. Duplicate Tiers & Cleanup Safety"
 
-    local engine="$SYSMAINT_ROOT/modules/storage/duplicate_scan.py"
+    local engine="$KNOWNSTATE_ROOT/modules/storage/duplicate_scan.py"
 
     if python3 - "$engine" <<'PY'
 import importlib.util
@@ -676,8 +676,8 @@ PY
 
     local workdir reports output status csv
 
-    workdir=$(mktemp -d "/tmp/sysmaint_tiers.XXXXXX")
-    reports="$workdir/.sysmaint-root"
+    workdir=$(mktemp -d "/tmp/knownstate_tiers.XXXXXX")
+    reports="$workdir/.knownstate-root"
 
     mkdir -p \
         "$workdir/Downloads" "$workdir/Pictures" "$workdir/Documents" \
@@ -693,7 +693,7 @@ PY
     printf 'hidden duplicates\n' > "$workdir/Documents/secret.txt"
 
     output=$(
-        SYSMAINT_ROOT="$reports" SYSMAINT_REPORTS_DIR="$reports/reports" \
+        KNOWNSTATE_ROOT="$reports" KNOWNSTATE_REPORTS_DIR="$reports/reports" \
             python3 "$engine" \
             --scan-dir "$workdir" --min-size-mib 0 2>&1
     )
@@ -715,7 +715,7 @@ PY
         find "$workdir" -type f -not -path "$reports/*" | wc -l || true
     )
     clean_output=$(
-        SYSMAINT_ROOT="$reports" SYSMAINT_REPORTS_DIR="$reports/reports" \
+        KNOWNSTATE_ROOT="$reports" KNOWNSTATE_REPORTS_DIR="$reports/reports" \
             python3 "$engine" \
             --scan-dir "$workdir" --min-size-mib 0 --clean \
             < /dev/null 2>&1
@@ -738,7 +738,7 @@ PY
 test_security_world_writable() {
     section "12. World-Writable Sensitive-Path Scan"
 
-    local security_module="$SYSMAINT_ROOT/modules/security/security_audit.sh"
+    local security_module="$KNOWNSTATE_ROOT/modules/security/security_audit.sh"
 
     if grep -q 'check_world_writable_paths' "$security_module" \
         && grep -q 'world_writable_entries' "$security_module"; then
@@ -756,16 +756,16 @@ test_security_world_writable() {
         record_fail "World-writable scan bounds or exclusions are missing"
     fi
 
-    if grep -q 'SYSMAINT_SECURITY_WORLD_WRITABLE_OK' "$security_module" \
-        && grep -q 'SYSMAINT_SECURITY_WORLD_WRITABLE"' "$security_module"; then
+    if grep -q 'KNOWNSTATE_SECURITY_WORLD_WRITABLE_OK' "$security_module" \
+        && grep -q 'KNOWNSTATE_SECURITY_WORLD_WRITABLE"' "$security_module"; then
         record_pass "World-writable findings emit registered catalog IDs"
     else
         record_fail "World-writable findings are not registered with the catalog"
     fi
 
     local workdir shared output
-    workdir=$(mktemp -d "/tmp/sysmaint_worldwritable.XXXXXX")
-    shared=$(mktemp "/tmp/sysmaint_secfindings.XXXXXX")
+    workdir=$(mktemp -d "/tmp/knownstate_worldwritable.XXXXXX")
+    shared=$(mktemp "/tmp/knownstate_secfindings.XXXXXX")
 
     printf 'world-writable\n' > "$workdir/world.txt"
     chmod 666 "$workdir/world.txt"
@@ -776,8 +776,8 @@ test_security_world_writable() {
     chmod 1777 "$workdir/drop"
     ln -sfn "$workdir/world.txt" "$workdir/link.txt"
 
-    output=$(SYSMAINT_SECURITY_NO_AUTORUN=1 \
-        SYSMAINT_SHARED_FINDINGS_FILE="$shared" \
+    output=$(KNOWNSTATE_SECURITY_NO_AUTORUN=1 \
+        KNOWNSTATE_SHARED_FINDINGS_FILE="$shared" \
         bash -c 'source "$1"; world_writable_entries "$2"' \
         _ "$security_module" "$workdir" 2>/dev/null || true)
 
@@ -802,9 +802,9 @@ test_security_world_writable() {
 test_noise_filters() {
     section "13. Noise Filters & Stable Sorting"
 
-    local settings_config="$SYSMAINT_ROOT/config/settings.conf"
-    local boot_script="$SYSMAINT_ROOT/modules/boot/boot_audit.sh"
-    local storage_script="$SYSMAINT_ROOT/modules/storage/storage_audit.sh"
+    local settings_config="$KNOWNSTATE_ROOT/config/settings.conf"
+    local boot_script="$KNOWNSTATE_ROOT/modules/boot/boot_audit.sh"
+    local storage_script="$KNOWNSTATE_ROOT/modules/storage/storage_audit.sh"
 
     local setting
     for setting in IGNORED_BOOT_UNITS IGNORED_JOURNAL_REGEX LARGE_FILE_EXCLUDE_PATHS; do
@@ -821,7 +821,7 @@ test_noise_filters() {
         record_fail "Journal signatures do not force LC_ALL=C sorting"
     fi
 
-    local investigate_script="$SYSMAINT_ROOT/modules/investigate/investigate.sh"
+    local investigate_script="$KNOWNSTATE_ROOT/modules/investigate/investigate.sh"
 
     if grep -q 'IGNORED_JOURNAL_REGEX' "$investigate_script" \
         && grep -q -- '-o cat' "$investigate_script"; then
@@ -830,10 +830,10 @@ test_noise_filters() {
         record_fail "Investigate ignores the journal noise filter"
     fi
 
-    local maintenance_script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh"
+    local maintenance_script="$KNOWNSTATE_ROOT/modules/maintenance/maintenance_audit.sh"
     local updates_severity
 
-    updates_severity=$(python3 - "$SYSMAINT_ROOT/config/diagnostic_catalog.json" <<'PY'
+    updates_severity=$(python3 - "$KNOWNSTATE_ROOT/config/diagnostic_catalog.json" <<'PY'
 import json
 import sys
 
@@ -842,13 +842,13 @@ with open(sys.argv[1], encoding="utf-8") as handle:
 
 print(
     catalog.get("findings", {})
-    .get("SYSMAINT_UPDATES_AVAILABLE", {})
+    .get("KNOWNSTATE_UPDATES_AVAILABLE", {})
     .get("default_severity", "")
 )
 PY
 )
 
-    if grep -q 'record_finding "INFO" "SYSMAINT_UPDATES_AVAILABLE"' "$maintenance_script" \
+    if grep -q 'record_finding "INFO" "KNOWNSTATE_UPDATES_AVAILABLE"' "$maintenance_script" \
         && [[ "$updates_severity" == "INFO" ]]; then
         record_pass "Pending package upgrades are INFO, not a priority finding"
     else
@@ -856,8 +856,8 @@ PY
     fi
 
     if (
-        SYSMAINT_BOOT_AUDIT_NO_AUTORUN=1
-        SYSMAINT_STORAGE_AUDIT_NO_AUTORUN=1
+        KNOWNSTATE_BOOT_AUDIT_NO_AUTORUN=1
+        KNOWNSTATE_STORAGE_AUDIT_NO_AUTORUN=1
         source "$boot_script"
         source "$storage_script"
 
@@ -897,7 +897,7 @@ PY
 test_txt_mirror_sync() {
     section "14. Plain-Text Mirror & Tree Sync"
 
-    local sync_script="$SYSMAINT_ROOT/scripts/sync_txt_mirror.sh"
+    local sync_script="$KNOWNSTATE_ROOT/scripts/sync_txt_mirror.sh"
 
     if [[ -x "$sync_script" ]]; then
         record_pass "Mirror sync helper is executable"
@@ -933,10 +933,10 @@ test_cli_argument_contract() {
     section "15. CLI Argument Validation & Exit Codes"
 
     local module script
-    local actions="$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh"
-    local overview="$SYSMAINT_ROOT/modules/overview/overview.sh"
-    local investigate="$SYSMAINT_ROOT/modules/investigate/investigate.sh"
-    local maintenance_audit="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh"
+    local actions="$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh"
+    local overview="$KNOWNSTATE_ROOT/modules/overview/overview.sh"
+    local investigate="$KNOWNSTATE_ROOT/modules/investigate/investigate.sh"
+    local maintenance_audit="$KNOWNSTATE_ROOT/modules/maintenance/maintenance_audit.sh"
 
     # Return the command's exit status so every expectation stays explicit.
     probe() {
@@ -947,12 +947,12 @@ test_cli_argument_contract() {
 
     for module in health network packages security storage boot maintenance_audit; do
         case "$module" in
-            health) script="$SYSMAINT_ROOT/modules/health/health_check.sh" ;;
-            network) script="$SYSMAINT_ROOT/modules/network/network_audit.sh" ;;
-            packages) script="$SYSMAINT_ROOT/modules/packages/package_audit.sh" ;;
-            security) script="$SYSMAINT_ROOT/modules/security/security_audit.sh" ;;
-            storage) script="$SYSMAINT_ROOT/modules/storage/storage_audit.sh" ;;
-            boot) script="$SYSMAINT_ROOT/modules/boot/boot_audit.sh" ;;
+            health) script="$KNOWNSTATE_ROOT/modules/health/health_check.sh" ;;
+            network) script="$KNOWNSTATE_ROOT/modules/network/network_audit.sh" ;;
+            packages) script="$KNOWNSTATE_ROOT/modules/packages/package_audit.sh" ;;
+            security) script="$KNOWNSTATE_ROOT/modules/security/security_audit.sh" ;;
+            storage) script="$KNOWNSTATE_ROOT/modules/storage/storage_audit.sh" ;;
+            boot) script="$KNOWNSTATE_ROOT/modules/boot/boot_audit.sh" ;;
             maintenance_audit) script="$maintenance_audit" ;;
         esac
 
@@ -987,21 +987,21 @@ test_cli_argument_contract() {
         record_fail "investigate did not reject unknown topics"
     fi
 
-    if [[ "$(probe bash "$investigate" SYSMAINT_NOT_A_REGISTERED_ID)" == "1" ]]; then
+    if [[ "$(probe bash "$investigate" KNOWNSTATE_NOT_A_REGISTERED_ID)" == "1" ]]; then
         record_pass "investigate keeps exit 1 for unknown Finding IDs"
     else
         record_fail "investigate unknown Finding ID did not exit 1"
     fi
 
-    if [[ "$(probe bash "$SYSMAINT_ROOT/sysmaint" no-such-command)" == "2" ]]; then
-        record_pass "sysmaint rejects unknown commands with exit 2"
+    if [[ "$(probe bash "$KNOWNSTATE_ROOT/knownstate" no-such-command)" == "2" ]]; then
+        record_pass "knownstate rejects unknown commands with exit 2"
     else
-        record_fail "sysmaint did not reject unknown commands"
+        record_fail "knownstate did not reject unknown commands"
     fi
 
     local help_output
     help_output=$(bash "$maintenance_audit" help 2>&1)
-    if [[ "$help_output" == *"SYSMAINT MAINTENANCE AUDIT"* ]]; then
+    if [[ "$help_output" == *"KNOWNSTATE MAINTENANCE AUDIT"* ]]; then
         record_pass "maintenance audit help prints usage without auditing"
     else
         record_fail "maintenance audit help did not print its usage"
@@ -1015,11 +1015,11 @@ test_cli_argument_contract() {
 test_report_terminal_digest() {
     section "16. Report Capture & Compact Terminal Digest"
 
-    local reports_dir="$SYSMAINT_REPORTS_DIR"
-    local security_script="$SYSMAINT_ROOT/modules/security/security_audit.sh"
-    local maintenance_script="$SYSMAINT_ROOT/modules/maintenance/maintenance_audit.sh"
-    local engine="$SYSMAINT_FINDINGS_ENGINE"
-    local catalog="$SYSMAINT_CATALOG_FILE"
+    local reports_dir="$KNOWNSTATE_REPORTS_DIR"
+    local security_script="$KNOWNSTATE_ROOT/modules/security/security_audit.sh"
+    local maintenance_script="$KNOWNSTATE_ROOT/modules/maintenance/maintenance_audit.sh"
+    local engine="$KNOWNSTATE_FINDINGS_ENGINE"
+    local catalog="$KNOWNSTATE_CATALOG_FILE"
 
     local before after report_file output status line_count
 
@@ -1069,9 +1069,9 @@ test_report_terminal_digest() {
         record_fail "saved security report is incomplete"
     fi
 
-    if [[ "$output" == *"SYSMAINT SECURITY AUDIT"* ]] \
+    if [[ "$output" == *"KNOWNSTATE SECURITY AUDIT"* ]] \
         && [[ "$output" == *"CONCERNS ("* ]] \
-        && [[ "$output" == *"Full detail: sysmaint security --full"* ]] \
+        && [[ "$output" == *"Full detail: knownstate security --full"* ]] \
         && [[ "$output" != *"Superuser (UID 0) Accounts"* ]]; then
         record_pass "security terminal shows the compact digest only"
     else
@@ -1082,7 +1082,7 @@ test_report_terminal_digest() {
     status=$?
     line_count=$(printf '%s\n' "$output" | wc -l)
     if (( status == 0 )) && (( line_count == 2 )) \
-        && [[ "$output" == "SYSMAINT SECURITY AUDIT: "* ]] \
+        && [[ "$output" == "KNOWNSTATE SECURITY AUDIT: "* ]] \
         && [[ "$output" == *"Report: "* ]]; then
         record_pass "security --quiet prints counts and the report path only"
     else
@@ -1105,9 +1105,9 @@ test_report_terminal_digest() {
 
     local guard_findings guard_before guard_after guard_output
     guard_before=$(find "$reports_dir" -maxdepth 1 -name 'security_*.txt' | wc -l)
-    guard_findings=$(mktemp "/tmp/sysmaint_overview_guard.XXXXXX")
-    guard_output=$(SYSMAINT_OVERVIEW_MODE=1 \
-        SYSMAINT_SHARED_FINDINGS_FILE="$guard_findings" \
+    guard_findings=$(mktemp "/tmp/knownstate_overview_guard.XXXXXX")
+    guard_output=$(KNOWNSTATE_OVERVIEW_MODE=1 \
+        KNOWNSTATE_SHARED_FINDINGS_FILE="$guard_findings" \
         bash "$security_script" 2>&1)
     guard_after=$(find "$reports_dir" -maxdepth 1 -name 'security_*.txt' | wc -l)
 
@@ -1138,7 +1138,7 @@ test_report_terminal_digest() {
     status=$?
     line_count=$(printf '%s\n' "$output" | wc -l)
     if (( status == 0 )) && (( line_count == 2 )) \
-        && [[ "$output" == "SYSMAINT MAINTENANCE AUDIT: "* ]]; then
+        && [[ "$output" == "KNOWNSTATE MAINTENANCE AUDIT: "* ]]; then
         record_pass "maintenance --quiet prints two lines"
     else
         record_fail "maintenance --quiet printed $line_count line(s)"
@@ -1147,39 +1147,39 @@ test_report_terminal_digest() {
     expect_status 2 "maintenance rejects unknown flags with exit 2" \
         bash "$maintenance_script" --bogus
 
-    expect_lines 2 "sysmaint maintenance --quiet routes to the audit" \
-        bash "$SYSMAINT_ROOT/sysmaint" maintenance --quiet
-    expect_lines 2 "sysmaint overview run --quiet prints two lines" \
-        bash "$SYSMAINT_ROOT/sysmaint" overview run --quiet
+    expect_lines 2 "knownstate maintenance --quiet routes to the audit" \
+        bash "$KNOWNSTATE_ROOT/knownstate" maintenance --quiet
+    expect_lines 2 "knownstate overview run --quiet prints two lines" \
+        bash "$KNOWNSTATE_ROOT/knownstate" overview run --quiet
 
     local synthetic compact_digest quiet_digest
-    synthetic=$(mktemp "/tmp/sysmaint_digest.XXXXXX")
+    synthetic=$(mktemp "/tmp/knownstate_digest.XXXXXX")
     cat > "$synthetic" <<'EOF'
-2026-01-01 00:00:00	selftest	PASS	SYSMAINT_DISK_SPACE_OK	Synthetic pass		
-2026-01-01 00:00:00	selftest	WARN	SYSMAINT_SERVICE_FAILURE	Synthetic unit failure	unit=demo.service	UNIT=demo.service
-2026-01-01 00:00:00	selftest	NOTICE	SYSMAINT_APT_CACHE_LARGE	Synthetic cache notice		
+2026-01-01 00:00:00	selftest	PASS	KNOWNSTATE_DISK_SPACE_OK	Synthetic pass
+2026-01-01 00:00:00	selftest	WARN	KNOWNSTATE_SERVICE_FAILURE	Synthetic unit failure	unit=demo.service	UNIT=demo.service
+2026-01-01 00:00:00	selftest	NOTICE	KNOWNSTATE_APT_CACHE_LARGE	Synthetic cache notice
 EOF
 
     compact_digest=$(python3 "$engine" render-digest compact "$synthetic" \
-        "$catalog" "/tmp/sysmaint_digest_report.txt" "SYSMAINT TEST" \
-        "sysmaint test --full" 2>&1 || true)
+        "$catalog" "/tmp/knownstate_digest_report.txt" "KNOWNSTATE TEST" \
+        "knownstate test --full" 2>&1 || true)
 
     if [[ "$compact_digest" == *"CONCERNS (2)"* ]] \
-        && [[ "$compact_digest" == *"[WARN] SYSMAINT_SERVICE_FAILURE (selftest)"* ]] \
+        && [[ "$compact_digest" == *"[WARN] KNOWNSTATE_SERVICE_FAILURE (selftest)"* ]] \
         && [[ "$compact_digest" == *"→ systemctl restart demo.service"* ]] \
-        && [[ "$compact_digest" == *"Full detail: sysmaint test --full"* ]]; then
+        && [[ "$compact_digest" == *"Full detail: knownstate test --full"* ]]; then
         record_pass "compact digest lists concerns with fix hints"
     else
         record_fail "compact digest output incomplete: $compact_digest"
     fi
 
     quiet_digest=$(python3 "$engine" render-digest quiet "$synthetic" \
-        "$catalog" "/tmp/sysmaint_digest_report.txt" "SYSMAINT TEST" "" 2>&1 || true)
+        "$catalog" "/tmp/knownstate_digest_report.txt" "KNOWNSTATE TEST" "" 2>&1 || true)
     line_count=$(printf '%s\n' "$quiet_digest" | wc -l)
 
     if (( line_count == 2 )) \
-        && [[ "$quiet_digest" == "SYSMAINT TEST: REVIEW"* ]] \
-        && [[ "$quiet_digest" == *"Report: /tmp/sysmaint_digest_report.txt"* ]]; then
+        && [[ "$quiet_digest" == "KNOWNSTATE TEST: REVIEW"* ]] \
+        && [[ "$quiet_digest" == *"Report: /tmp/knownstate_digest_report.txt"* ]]; then
         record_pass "quiet digest prints counts and the report path only"
     else
         record_fail "quiet digest output unexpected: $quiet_digest"
@@ -1195,9 +1195,9 @@ EOF
 test_phase9_hardware_thermal() {
     section "17. Hardware Health & Thermal Audits"
 
-    local hardware_script="$SYSMAINT_ROOT/modules/hardware/hardware_audit.sh"
-    local settings_config="$SYSMAINT_ROOT/config/settings.conf"
-    local overview_script="$SYSMAINT_ROOT/modules/overview/overview.sh"
+    local hardware_script="$KNOWNSTATE_ROOT/modules/hardware/hardware_audit.sh"
+    local settings_config="$KNOWNSTATE_ROOT/config/settings.conf"
+    local overview_script="$KNOWNSTATE_ROOT/modules/overview/overview.sh"
 
     if grep -q '^TEMP_WARN_C=80$' "$settings_config" \
         && grep -q '^TEMP_CRIT_C=95$' "$settings_config" \
@@ -1221,7 +1221,7 @@ test_phase9_hardware_thermal() {
         record_fail "Overview does not run the hardware audit"
     fi
 
-    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
 
          mapfile -t synthetic_readings < <(thermal_sensor_readings \
@@ -1237,19 +1237,19 @@ test_phase9_hardware_thermal() {
         record_fail "sensors parsing took a threshold or missed a reading"
     fi
 
-    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
 
-         [[ "$(thermal_severity 62)" == $'PASS\tSYSMAINT_THERMAL_OK\tPeak temperature 62°C is below 80°C' ]] || exit 13
-         [[ "$(thermal_severity "$TEMP_WARN_C")" == $'WARN\tSYSMAINT_THERMAL_HIGH\tPeak temperature is 80°C (warning threshold 80°C)' ]] || exit 14
-         [[ "$(thermal_severity "$TEMP_CRIT_C")" == $'CRITICAL\tSYSMAINT_THERMAL_CRITICAL\tPeak temperature is 95°C (critical threshold 95°C)' ]] || exit 15
+         [[ "$(thermal_severity 62)" == $'PASS\tKNOWNSTATE_THERMAL_OK\tPeak temperature 62°C is below 80°C' ]] || exit 13
+         [[ "$(thermal_severity "$TEMP_WARN_C")" == $'WARN\tKNOWNSTATE_THERMAL_HIGH\tPeak temperature is 80°C (warning threshold 80°C)' ]] || exit 14
+         [[ "$(thermal_severity "$TEMP_CRIT_C")" == $'CRITICAL\tKNOWNSTATE_THERMAL_CRITICAL\tPeak temperature is 95°C (critical threshold 95°C)' ]] || exit 15
     ) >/dev/null 2>&1; then
         record_pass "Thermal thresholds map to PASS/WARN/CRITICAL at the boundaries"
     else
         record_fail "Thermal threshold severity mapping is wrong"
     fi
 
-    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
 
          command_exists() { [[ "$1" == "sensors" ]]; }
@@ -1264,7 +1264,7 @@ test_phase9_hardware_thermal() {
         record_fail "thermal_readings does not fall back to sysfs"
     fi
 
-    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
 
          mapfile -t decimal_readings < <(thermal_sensor_readings \
@@ -1280,10 +1280,10 @@ test_phase9_hardware_thermal() {
     fi
 
     local severity_findings
-    severity_findings=$(mktemp "/tmp/sysmaint_hardware_severity.XXXXXX")
+    severity_findings=$(mktemp "/tmp/knownstate_hardware_severity.XXXXXX")
 
-    if ( SYSMAINT_SHARED_FINDINGS_FILE="$severity_findings"
-         SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_SHARED_FINDINGS_FILE="$severity_findings"
+         KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
          init_findings hardware
          thermal_readings() { printf '90\n'; }
@@ -1292,18 +1292,18 @@ test_phase9_hardware_thermal() {
          check_thermal_sensors
          finalize_findings
     ) >/dev/null 2>&1 \
-        && grep -q 'SYSMAINT_THERMAL_HIGH' "$severity_findings" \
-        && grep -q 'SYSMAINT_THERMAL_CRITICAL' "$severity_findings"; then
+        && grep -q 'KNOWNSTATE_THERMAL_HIGH' "$severity_findings" \
+        && grep -q 'KNOWNSTATE_THERMAL_CRITICAL' "$severity_findings"; then
         record_pass "WARN and CRITICAL peaks record their own findings end-to-end"
     else
         record_fail "WARN/CRITICAL branch does not record its finding"
     fi
     rm -f -- "$severity_findings"
 
-    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
 
-         zone_root=$(mktemp -d "/tmp/sysmaint_thermal.XXXXXX")
+         zone_root=$(mktemp -d "/tmp/knownstate_thermal.XXXXXX")
          mkdir -p "$zone_root/thermal_zone0" "$zone_root/thermal_zone1"
          printf '64000\n' > "$zone_root/thermal_zone0/temp"
          printf '71000\n' > "$zone_root/thermal_zone1/temp"
@@ -1319,7 +1319,7 @@ test_phase9_hardware_thermal() {
         record_fail "sysfs thermal fallback is broken"
     fi
 
-    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
 
          journal_has_entries $'-- No entries --\n' && exit 16
@@ -1333,10 +1333,10 @@ test_phase9_hardware_thermal() {
     fi
 
     local failed_journal_findings
-    failed_journal_findings=$(mktemp "/tmp/sysmaint_hardware_journal.XXXXXX")
+    failed_journal_findings=$(mktemp "/tmp/knownstate_hardware_journal.XXXXXX")
 
-    if ( SYSMAINT_SHARED_FINDINGS_FILE="$failed_journal_findings"
-         SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_SHARED_FINDINGS_FILE="$failed_journal_findings"
+         KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
          init_findings hardware
          command_exists() { [[ "$1" == "journalctl" ]]; }
@@ -1344,15 +1344,15 @@ test_phase9_hardware_thermal() {
          check_thermal_throttling
          finalize_findings
     ) >/dev/null 2>&1 \
-        && grep -q 'SYSMAINT_THERMAL_UNAVAILABLE' "$failed_journal_findings" \
-        && ! grep -q 'SYSMAINT_THERMAL_THROTTLE_NONE' "$failed_journal_findings"; then
+        && grep -q 'KNOWNSTATE_THERMAL_UNAVAILABLE' "$failed_journal_findings" \
+        && ! grep -q 'KNOWNSTATE_THERMAL_THROTTLE_NONE' "$failed_journal_findings"; then
         record_pass "A failed kernel-log read is INFO, not a false no-throttling PASS"
     else
         record_fail "A failed kernel-log read reports a false PASS or nothing"
     fi
     rm -f -- "$failed_journal_findings"
 
-    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
 
          match_count=$(printf '%s\n' \
@@ -1370,7 +1370,7 @@ test_phase9_hardware_thermal() {
         record_fail "Kernel throttling filter is too broad or too narrow"
     fi
 
-    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
 
          passed='SMART overall-health self-assessment test result: PASSED'
@@ -1389,10 +1389,10 @@ test_phase9_hardware_thermal() {
     fi
 
     local smart_findings
-    smart_findings=$(mktemp "/tmp/sysmaint_hardware_smart.XXXXXX")
+    smart_findings=$(mktemp "/tmp/knownstate_hardware_smart.XXXXXX")
 
-    if ( SYSMAINT_SHARED_FINDINGS_FILE="$smart_findings"
-         SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_SHARED_FINDINGS_FILE="$smart_findings"
+         KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
          init_findings hardware
          command_exists() { [[ "$1" == "smartctl" ]]; }
@@ -1406,16 +1406,16 @@ test_phase9_hardware_thermal() {
          check_drive_smart
          finalize_findings
     ) >/dev/null 2>&1 \
-        && grep -q 'SYSMAINT_SMART_HEALTH_OK' "$smart_findings" \
-        && grep -q 'SYSMAINT_SMART_UNAVAILABLE' "$smart_findings" \
-        && ! grep -q 'SYSMAINT_SMART_HEALTH_FAIL' "$smart_findings"; then
+        && grep -q 'KNOWNSTATE_SMART_HEALTH_OK' "$smart_findings" \
+        && grep -q 'KNOWNSTATE_SMART_UNAVAILABLE' "$smart_findings" \
+        && ! grep -q 'KNOWNSTATE_SMART_HEALTH_FAIL' "$smart_findings"; then
         record_pass "Mixed SMART states emit both PASS and INFO findings"
     else
         record_fail "An unreadable drive is hidden behind a passing or failing one"
     fi
     rm -f -- "$smart_findings"
 
-    if ( SYSMAINT_HARDWARE_NO_AUTORUN=1
+    if ( KNOWNSTATE_HARDWARE_NO_AUTORUN=1
          source "$hardware_script"
 
          mapfile -t disk_paths < <(printf '%s\n' 'sda disk' 'sda1 part' \
@@ -1440,13 +1440,13 @@ test_phase9_hardware_thermal() {
         record_fail "SMART check may prompt for a sudo password"
     fi
 
-    local reports_dir="$SYSMAINT_REPORTS_DIR"
+    local reports_dir="$KNOWNSTATE_REPORTS_DIR"
     local guard_before guard_after guard_findings guard_output
 
     guard_before=$(find "$reports_dir" -maxdepth 1 -name 'hardware_*.txt' | wc -l)
-    guard_findings=$(mktemp "/tmp/sysmaint_hardware_guard.XXXXXX")
-    guard_output=$(SYSMAINT_OVERVIEW_MODE=1 \
-        SYSMAINT_SHARED_FINDINGS_FILE="$guard_findings" \
+    guard_findings=$(mktemp "/tmp/knownstate_hardware_guard.XXXXXX")
+    guard_output=$(KNOWNSTATE_OVERVIEW_MODE=1 \
+        KNOWNSTATE_SHARED_FINDINGS_FILE="$guard_findings" \
         bash "$hardware_script" 2>&1)
     guard_after=$(find "$reports_dir" -maxdepth 1 -name 'hardware_*.txt' | wc -l)
 
@@ -1473,7 +1473,7 @@ test_phase9_hardware_thermal() {
         record_fail "hardware CLI argument contract is broken"
     fi
 
-    local report_dir="$SYSMAINT_REPORTS_DIR"
+    local report_dir="$KNOWNSTATE_REPORTS_DIR"
     local quiet_output quiet_lines report_file
 
     quiet_output=$(bash "$hardware_script" --quiet 2>&1)
@@ -1482,7 +1482,7 @@ test_phase9_hardware_thermal() {
 
     if [[ "$quiet_lines" == "2" ]] \
         && [[ -s "$report_file" ]] \
-        && [[ "$quiet_output" == "SYSMAINT HARDWARE & THERMAL AUDIT: "* ]]; then
+        && [[ "$quiet_output" == "KNOWNSTATE HARDWARE & THERMAL AUDIT: "* ]]; then
         record_pass "hardware --quiet prints two lines and saves the report"
     else
         record_fail "hardware --quiet printed $quiet_lines line(s)"
@@ -1496,20 +1496,20 @@ test_phase9_hardware_thermal() {
 test_report_capture_parity() {
     section "18. Standalone Report Capture Parity"
 
-    local reports_dir="$SYSMAINT_REPORTS_DIR"
+    local reports_dir="$KNOWNSTATE_REPORTS_DIR"
     local entry name script marker title
     local before after status output report_file line_count
     local sandbox_home=""
 
     local -a modules=(
-        "health|$SYSMAINT_ROOT/modules/health/health_check.sh|System Overview|SYSMAINT SYSTEM HEALTH AUDIT"
-        "boot|$SYSMAINT_ROOT/modules/boot/boot_audit.sh|System Boot Timing|SYSMAINT BOOT & KERNEL AUDIT"
-        "network|$SYSMAINT_ROOT/modules/network/network_audit.sh|Network Interfaces & Default Gateway|SYSMAINT NETWORK AUDIT"
-        "storage|$SYSMAINT_ROOT/modules/storage/storage_audit.sh|Mounted Filesystem Overview|SYSMAINT STORAGE AUDIT"
-        "packages|$SYSMAINT_ROOT/modules/packages/package_audit.sh|Package Database Integrity|SYSMAINT PACKAGES AUDIT"
+        "health|$KNOWNSTATE_ROOT/modules/health/health_check.sh|System Overview|KNOWNSTATE SYSTEM HEALTH AUDIT"
+        "boot|$KNOWNSTATE_ROOT/modules/boot/boot_audit.sh|System Boot Timing|KNOWNSTATE BOOT & KERNEL AUDIT"
+        "network|$KNOWNSTATE_ROOT/modules/network/network_audit.sh|Network Interfaces & Default Gateway|KNOWNSTATE NETWORK AUDIT"
+        "storage|$KNOWNSTATE_ROOT/modules/storage/storage_audit.sh|Mounted Filesystem Overview|KNOWNSTATE STORAGE AUDIT"
+        "packages|$KNOWNSTATE_ROOT/modules/packages/package_audit.sh|Package Database Integrity|KNOWNSTATE PACKAGES AUDIT"
     )
 
-    sandbox_home=$(mktemp -d "/tmp/sysmaint_capture_home.XXXXXX")
+    sandbox_home=$(mktemp -d "/tmp/knownstate_capture_home.XXXXXX")
 
     for entry in "${modules[@]}"; do
         IFS='|' read -r name script marker title <<< "$entry"
@@ -1534,7 +1534,7 @@ test_report_capture_parity() {
 
         if [[ "$output" == *"$title"* ]] \
             && [[ "$output" == *"CONCERNS ("* ]] \
-            && [[ "$output" == *"Full detail: sysmaint $name --full"* ]] \
+            && [[ "$output" == *"Full detail: knownstate $name --full"* ]] \
             && [[ "$output" != *"$marker"* ]]; then
             record_pass "$name terminal shows the compact digest only"
         else
@@ -1574,8 +1574,8 @@ test_report_capture_parity() {
 
         before=$(find "$reports_dir" -maxdepth 1 -name "${name}_*.txt" | wc -l)
         local guard_findings
-        guard_findings=$(mktemp "/tmp/sysmaint_${name}_guard.XXXXXX")
-        output=$(SYSMAINT_OVERVIEW_MODE=1 SYSMAINT_SHARED_FINDINGS_FILE="$guard_findings" \
+        guard_findings=$(mktemp "/tmp/knownstate_${name}_guard.XXXXXX")
+        output=$(KNOWNSTATE_OVERVIEW_MODE=1 KNOWNSTATE_SHARED_FINDINGS_FILE="$guard_findings" \
             env "${run_env[@]}" bash "$script" 2>&1)
         status=$?
         after=$(find "$reports_dir" -maxdepth 1 -name "${name}_*.txt" | wc -l)
@@ -1599,8 +1599,8 @@ test_report_capture_parity() {
 test_report_timers() {
     section "19. Scheduled Report Timers"
 
-    local engine="$SYSMAINT_ROOT/lib/timer_engine.py"
-    local timers_script="$SYSMAINT_ROOT/modules/timers/report_timers.sh"
+    local engine="$KNOWNSTATE_ROOT/lib/timer_engine.py"
+    local timers_script="$KNOWNSTATE_ROOT/modules/timers/report_timers.sh"
     local pair keyword expected actual
     local output status sandbox
     local service_unit timer_unit first_systemctl
@@ -1655,28 +1655,32 @@ test_report_timers() {
     local expected_exec
     # render_service compares Path objects, which normalize a trailing slash;
     # normalize HOME the same way so the expectation matches the engine.
-    if [[ "$SYSMAINT_ROOT" == "${HOME%/}/SystemMaintenance" ]]; then
-        expected_exec='ExecStart="%h/SystemMaintenance/sysmaint"'
+    if [[ "$KNOWNSTATE_ROOT" == "${HOME%/}/Knownstate" ]]; then
+        expected_exec='ExecStart="%h/Knownstate/knownstate"'
     else
-        expected_exec="ExecStart=\"$SYSMAINT_ROOT/sysmaint\""
+        expected_exec="ExecStart=\"$KNOWNSTATE_ROOT/knownstate\""
     fi
 
     service_unit=$(python3 "$engine" render-service overview \
-        "$SYSMAINT_ROOT" "$HOME" 2>/dev/null || true)
+        "$KNOWNSTATE_ROOT" "$HOME" 2>/dev/null || true)
+    # A relocated checkout may itself live under the personal home; normalize
+    # the resolved root before scanning so only an extra hardcoded home path
+    # fails this guard.
+    local service_public="${service_unit//$KNOWNSTATE_ROOT/<KNOWNSTATE_ROOT>}"
     if [[ "$service_unit" == *"Type=oneshot"* ]] \
         && [[ "$service_unit" == *"overview --quiet"* ]] \
         && [[ "$service_unit" == *"$expected_exec"* ]] \
-        && [[ "$service_unit" != *"$personal_home"* ]]; then
+        && [[ "$service_public" != *"$personal_home"* ]]; then
         record_pass "service units run the audit with --quiet and a portable path"
     else
         record_fail "service unit rendering is missing --quiet, uses the wrong root form, or hardcodes a home path"
     fi
 
     service_unit=$(python3 "$engine" render-service overview \
-        "/opt/SystemMaintenance" "$HOME" 2>/dev/null || true)
-    if [[ "$service_unit" == *'ExecStart="/opt/SystemMaintenance/sysmaint"'* ]] \
-        && [[ "$service_unit" != *'%h/SystemMaintenance/sysmaint'* ]]; then
-        record_pass "service units point at a relocated SYSMAINT_ROOT"
+        "/opt/Knownstate" "$HOME" 2>/dev/null || true)
+    if [[ "$service_unit" == *'ExecStart="/opt/Knownstate/knownstate"'* ]] \
+        && [[ "$service_unit" != *'%h/Knownstate/knownstate'* ]]; then
+        record_pass "service units point at a relocated KNOWNSTATE_ROOT"
     else
         record_fail "relocated service unit path is missing or still uses %h"
     fi
@@ -1684,7 +1688,7 @@ test_report_timers() {
     timer_unit=$(python3 "$engine" render-timer overview weekly 2>/dev/null || true)
     if [[ "$timer_unit" == *"OnCalendar=Mon *-*-* 06:00:00"* ]] \
         && [[ "$timer_unit" == *"Persistent=true"* ]] \
-        && [[ "$timer_unit" == *"Unit=sysmaint-report-overview.service"* ]] \
+        && [[ "$timer_unit" == *"Unit=knownstate-report-overview.service"* ]] \
         && [[ "$timer_unit" == *"WantedBy=timers.target"* ]]; then
         record_pass "timer units carry the calendar, unit, and persistence contract"
     else
@@ -1695,7 +1699,7 @@ test_report_timers() {
     for report in overview health boot network storage security \
         packages maintenance hardware duplicates; do
         grep -q "^TIMER_INTERVAL_${report^^}=" \
-            "$SYSMAINT_ROOT/config/settings.conf" || missing+=("$report")
+            "$KNOWNSTATE_ROOT/config/settings.conf" || missing+=("$report")
     done
     if (( ${#missing[@]} == 0 )); then
         record_pass "settings.conf documents all ten timer interval keys"
@@ -1703,11 +1707,11 @@ test_report_timers() {
         record_fail "settings.conf is missing timer keys: ${missing[*]}"
     fi
 
-    sandbox=$(mktemp -d "/tmp/sysmaint_timers.XXXXXX")
-    service_unit="$sandbox/sysmaint-report-overview.service"
-    timer_unit="$sandbox/sysmaint-report-overview.timer"
+    sandbox=$(mktemp -d "/tmp/knownstate_timers.XXXXXX")
+    service_unit="$sandbox/knownstate-report-overview.service"
+    timer_unit="$sandbox/knownstate-report-overview.timer"
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" enable overview 2>&1)
     status=$?
     first_systemctl=$(printf '%s\n' "$output" | grep '^systemctl --user ' | head -n 1)
@@ -1721,7 +1725,7 @@ test_report_timers() {
         record_fail "timer enable did not render or order its units correctly"
     fi
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" interval overview hourly 2>&1)
     status=$?
     if (( status == 0 )) && grep -q 'OnCalendar=\*-\*-\* \*:00:00' "$timer_unit"; then
@@ -1731,7 +1735,7 @@ test_report_timers() {
     fi
 
     local invalid_status=0
-    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" interval overview not-a-schedule >/dev/null 2>&1 \
         || invalid_status=$?
     if (( invalid_status == 2 )); then
@@ -1740,7 +1744,7 @@ test_report_timers() {
         record_fail "timer interval accepted an invalid value (exit $invalid_status)"
     fi
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" interval overview default 2>&1)
     status=$?
     if (( status == 0 )) \
@@ -1750,7 +1754,7 @@ test_report_timers() {
         record_fail "timer interval default did not restore the schedule"
     fi
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" interval overview "Mon..Fri *-*-* 07:00:00" 2>&1)
     status=$?
     if (( status == 0 )) \
@@ -1760,7 +1764,7 @@ test_report_timers() {
         record_fail "timer interval did not store the custom calendar"
     fi
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" enable overview 2>&1)
     status=$?
     if (( status == 0 )) \
@@ -1771,10 +1775,10 @@ test_report_timers() {
         record_fail "timer enable rewrote a custom calendar while already enabled"
     fi
 
-    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" disable overview >/dev/null 2>&1
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" interval overview monthly 2>&1)
     status=$?
     if (( status == 0 )) && grep -q 'OnCalendar=\*-\*-01 06:00:00' "$timer_unit"; then
@@ -1783,7 +1787,7 @@ test_report_timers() {
         record_fail "timer interval did not store the custom calendar while disabled"
     fi
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" enable overview 2>&1)
     status=$?
     if (( status == 0 )) \
@@ -1794,11 +1798,11 @@ test_report_timers() {
         record_fail "timer enable overwrote a custom calendar with the settings default"
     fi
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" status 2>&1)
     status=$?
     if (( status == 0 )) \
-        && [[ "$output" == *"SYSMAINT SCHEDULED REPORT TIMERS"* ]] \
+        && [[ "$output" == *"KNOWNSTATE SCHEDULED REPORT TIMERS"* ]] \
         && [[ "$output" == *"overview"* ]] \
         && [[ "$output" == *"duplicates"* ]]; then
         record_pass "timer status lists every report type"
@@ -1806,17 +1810,17 @@ test_report_timers() {
         record_fail "timer status did not list the report types"
     fi
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" disable overview 2>&1)
     status=$?
     if (( status == 0 )) && [[ -f "$timer_unit" ]] \
-        && [[ "$output" == *"disable --now sysmaint-report-overview.timer"* ]]; then
+        && [[ "$output" == *"disable --now knownstate-report-overview.timer"* ]]; then
         record_pass "timer disable stops the timer and keeps its units"
     else
         record_fail "timer disable did not keep its units"
     fi
 
-    output=$(SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    output=$(KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" reset overview 2>&1)
     status=$?
     if (( status == 0 )) && [[ ! -f "$service_unit" ]] && [[ ! -f "$timer_unit" ]]; then
@@ -1826,16 +1830,16 @@ test_report_timers() {
     fi
 
     local second_reset_status=0
-    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" reset overview >/dev/null 2>&1 || second_reset_status=$?
     local unknown_status=0
-    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" enable no-such-report >/dev/null 2>&1 || unknown_status=$?
     local bogus_status=0
-    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" --bogus >/dev/null 2>&1 || bogus_status=$?
     local help_status=0
-    SYSMAINT_TIMER_UNIT_DIR="$sandbox" SYSMAINT_TIMER_DRY_RUN=1 \
+    KNOWNSTATE_TIMER_UNIT_DIR="$sandbox" KNOWNSTATE_TIMER_DRY_RUN=1 \
         bash "$timers_script" help >/dev/null 2>&1 || help_status=$?
     if (( second_reset_status == 0 )) && (( unknown_status == 2 )) \
         && (( bogus_status == 2 )) && (( help_status == 0 )); then
@@ -1854,12 +1858,12 @@ test_report_timers() {
 test_report_retention() {
     section "20. Dual Report Retention"
 
-    local engine="$SYSMAINT_ROOT/lib/report_retention.py"
+    local engine="$KNOWNSTATE_ROOT/lib/report_retention.py"
     local sandbox reports settings output status count
     local before_count after_count auto clean clean_status
     local saved_reports saved_settings
 
-    sandbox=$(mktemp -d "/tmp/sysmaint_retention.XXXXXX")
+    sandbox=$(mktemp -d "/tmp/knownstate_retention.XXXXXX")
     reports="$sandbox/reports"
     settings="$sandbox/settings.conf"
     mkdir -p "$reports"
@@ -1954,13 +1958,13 @@ EOF
     touch "$auto/reports/health_20260102_000000.txt"
     touch "$auto/reports/boot_20260101_000000.txt"
 
-    saved_reports="$SYSMAINT_REPORTS_DIR"
-    saved_settings="$SYSMAINT_SETTINGS_FILE"
-    SYSMAINT_REPORTS_DIR="$auto/reports"
-    SYSMAINT_SETTINGS_FILE="$auto/settings.conf"
-    sysmaint_prune_reports health >/dev/null 2>&1
-    SYSMAINT_REPORTS_DIR="$saved_reports"
-    SYSMAINT_SETTINGS_FILE="$saved_settings"
+    saved_reports="$KNOWNSTATE_REPORTS_DIR"
+    saved_settings="$KNOWNSTATE_SETTINGS_FILE"
+    KNOWNSTATE_REPORTS_DIR="$auto/reports"
+    KNOWNSTATE_SETTINGS_FILE="$auto/settings.conf"
+    knownstate_prune_reports health >/dev/null 2>&1
+    KNOWNSTATE_REPORTS_DIR="$saved_reports"
+    KNOWNSTATE_SETTINGS_FILE="$saved_settings"
 
     if [[ ! -e "$auto/reports/health_20260101_000000.txt" ]] \
         && [[ -e "$auto/reports/health_20260102_000000.txt" ]] \
@@ -1981,13 +1985,13 @@ EOF
     touch -d '40 days ago' "$zero/reports/health_20250101_000000.txt"
     touch "$zero/reports/$zero_current"
 
-    saved_reports="$SYSMAINT_REPORTS_DIR"
-    saved_settings="$SYSMAINT_SETTINGS_FILE"
-    SYSMAINT_REPORTS_DIR="$zero/reports"
-    SYSMAINT_SETTINGS_FILE="$zero/settings.conf"
-    sysmaint_prune_reports health >/dev/null 2>&1
-    SYSMAINT_REPORTS_DIR="$saved_reports"
-    SYSMAINT_SETTINGS_FILE="$saved_settings"
+    saved_reports="$KNOWNSTATE_REPORTS_DIR"
+    saved_settings="$KNOWNSTATE_SETTINGS_FILE"
+    KNOWNSTATE_REPORTS_DIR="$zero/reports"
+    KNOWNSTATE_SETTINGS_FILE="$zero/settings.conf"
+    knownstate_prune_reports health >/dev/null 2>&1
+    KNOWNSTATE_REPORTS_DIR="$saved_reports"
+    KNOWNSTATE_SETTINGS_FILE="$saved_settings"
 
     if [[ ! -e "$zero/reports/health_20250101_000000.txt" ]] \
         && [[ -e "$zero/reports/$zero_current" ]]; then
@@ -2017,9 +2021,9 @@ EOF
     touch "$clean/reports/notes.txt"
 
     clean_status=0
-    SYSMAINT_REPORTS_DIR="$clean/reports" \
-        SYSMAINT_SETTINGS_FILE="$clean/settings.conf" \
-        bash "$SYSMAINT_ROOT/modules/maintenance/maintenance_actions.sh" \
+    KNOWNSTATE_REPORTS_DIR="$clean/reports" \
+        KNOWNSTATE_SETTINGS_FILE="$clean/settings.conf" \
+        bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh" \
         clean-reports --auto > "$sandbox/clean.out" 2>&1 || clean_status=$?
 
     if (( clean_status == 0 )) \
@@ -2046,13 +2050,13 @@ EOF
 test_report_notifications() {
     section "21. Desktop Notifications"
 
-    local engine="$SYSMAINT_ROOT/lib/notify_engine.py"
-    local timers="$SYSMAINT_ROOT/modules/timers/report_timers.sh"
+    local engine="$KNOWNSTATE_ROOT/lib/notify_engine.py"
+    local timers="$KNOWNSTATE_ROOT/modules/timers/report_timers.sh"
     local sandbox findings out status state_dir units settings
     local before_hash after_hash saved_display saved_wayland saved_dbus
-    local saved_log="${SYSMAINT_LOG_FILE}"
+    local saved_log="${KNOWNSTATE_LOG_FILE}"
 
-    sandbox=$(mktemp -d "/tmp/sysmaint_notify.XXXXXX")
+    sandbox=$(mktemp -d "/tmp/knownstate_notify.XXXXXX")
     state_dir="$sandbox/state"
     findings="$sandbox/findings.tsv"
 
@@ -2063,13 +2067,13 @@ test_report_notifications() {
     }
 
     : > "$findings"
-    add_finding "$findings" WARN SYSMAINT_TEST_WARN "Root filesystem is nearly full"
+    add_finding "$findings" WARN KNOWNSTATE_TEST_WARN "Root filesystem is nearly full"
 
     out=$(python3 "$engine" report --type health --findings "$findings" \
         --report "$sandbox/reports/health_1.txt" \
-        --catalog "$SYSMAINT_CATALOG_FILE" --state-dir "$state_dir" \
+        --catalog "$KNOWNSTATE_CATALOG_FILE" --state-dir "$state_dir" \
         --deliver yes --dry-run 2>&1)
-    if [[ "$out" == *"TITLE=SysMaint Health — REVIEW"* \
+    if [[ "$out" == *"TITLE=Knownstate Health — REVIEW"* \
         && "$out" == *"URGENCY=normal"* \
         && "$out" == *"First report — baseline established."* \
         && "$out" == *"New concerns (1)"* ]]; then
@@ -2080,7 +2084,7 @@ test_report_notifications() {
 
     out=$(python3 "$engine" report --type health --findings "$findings" \
         --report "$sandbox/reports/health_2.txt" \
-        --catalog "$SYSMAINT_CATALOG_FILE" --state-dir "$state_dir" \
+        --catalog "$KNOWNSTATE_CATALOG_FILE" --state-dir "$state_dir" \
         --deliver yes --dry-run 2>&1)
     if [[ "$out" == *"No new concerns."* ]]; then
         record_pass "recurring findings do not notify twice"
@@ -2088,12 +2092,12 @@ test_report_notifications() {
         record_fail "recurring finding was reported as new: $out"
     fi
 
-    add_finding "$findings" CRITICAL SYSMAINT_TEST_CRITICAL "Root filesystem is critically full"
+    add_finding "$findings" CRITICAL KNOWNSTATE_TEST_CRITICAL "Root filesystem is critically full"
     out=$(python3 "$engine" report --type health --findings "$findings" \
         --report "$sandbox/reports/health_3.txt" \
-        --catalog "$SYSMAINT_CATALOG_FILE" --state-dir "$state_dir" \
+        --catalog "$KNOWNSTATE_CATALOG_FILE" --state-dir "$state_dir" \
         --deliver yes --dry-run 2>&1)
-    if [[ "$out" == *"TITLE=SysMaint Health — CRITICAL"* \
+    if [[ "$out" == *"TITLE=Knownstate Health — CRITICAL"* \
         && "$out" == *"URGENCY=critical"* \
         && "$out" == *"[CRITICAL] (health) Root filesystem is critically full"* ]]; then
         record_pass "new critical finding maps to critical urgency"
@@ -2102,11 +2106,11 @@ test_report_notifications() {
     fi
 
     : > "$findings"
-    add_finding "$findings" NOTICE SYSMAINT_TEST_NOTICE "A recurring notice"
+    add_finding "$findings" NOTICE KNOWNSTATE_TEST_NOTICE "A recurring notice"
     rm -rf -- "$sandbox/state_no"
     out=$(python3 "$engine" report --type health --findings "$findings" \
         --report "$sandbox/reports/health_4.txt" \
-        --catalog "$SYSMAINT_CATALOG_FILE" --state-dir "$sandbox/state_no" \
+        --catalog "$KNOWNSTATE_CATALOG_FILE" --state-dir "$sandbox/state_no" \
         --deliver no 2>&1)
     if [[ -f "$sandbox/state_no/health.json" ]] && [[ -z "$out" ]]; then
         record_pass "notification state records without delivery"
@@ -2120,33 +2124,33 @@ test_report_notifications() {
     helper_state="$sandbox/helper_state"
     helper_log="$sandbox/helper.log"
     : > "$helper_findings"
-    add_finding "$helper_findings" WARN SYSMAINT_TEST_HELPER "A helper warning"
+    add_finding "$helper_findings" WARN KNOWNSTATE_TEST_HELPER "A helper warning"
     : > "$helper_log"
 
-    SYSMAINT_NOTIFY_STATE_DIR="$helper_state"
-    SYSMAINT_LOG_FILE="$helper_log"
-    SYSMAINT_NOTIFY_DRY_RUN=1
-    SYSMAINT_NOTIFY_REQUESTED=0
-    SYSMAINT_TIMER_NOTIFY=0
-    sysmaint_notify_report health "$helper_findings" "$helper_report"
+    KNOWNSTATE_NOTIFY_STATE_DIR="$helper_state"
+    KNOWNSTATE_LOG_FILE="$helper_log"
+    KNOWNSTATE_NOTIFY_DRY_RUN=1
+    KNOWNSTATE_NOTIFY_REQUESTED=0
+    KNOWNSTATE_TIMER_NOTIFY=0
+    knownstate_notify_report health "$helper_findings" "$helper_report"
     if [[ -f "$helper_state/health.json" ]] && [[ ! -s "$helper_log" ]]; then
         record_pass "manual runs record state without notifying when disabled"
     else
         record_fail "disabled notifications still delivered or recorded nothing"
     fi
 
-    SYSMAINT_NOTIFY_REQUESTED=1
-    sysmaint_notify_report health "$helper_findings" "$helper_report"
-    if grep -q 'TITLE=SysMaint Health' "$helper_log"; then
+    KNOWNSTATE_NOTIFY_REQUESTED=1
+    knownstate_notify_report health "$helper_findings" "$helper_report"
+    if grep -q 'TITLE=Knownstate Health' "$helper_log"; then
         record_pass "--notify requests a notification even when disabled"
     else
         record_fail "--notify did not produce a notification payload"
     fi
 
-    SYSMAINT_NOTIFY_REQUESTED=0
-    SYSMAINT_TIMER_NOTIFY=1
-    sysmaint_notify_report health "$helper_findings" "$helper_report"
-    if grep -q 'TITLE=SysMaint Health' "$helper_log"; then
+    KNOWNSTATE_NOTIFY_REQUESTED=0
+    KNOWNSTATE_TIMER_NOTIFY=1
+    knownstate_notify_report health "$helper_findings" "$helper_report"
+    if grep -q 'TITLE=Knownstate Health' "$helper_log"; then
         record_pass "scheduled drop-in notifications are delivered when enabled"
     else
         record_fail "scheduled notification gating failed"
@@ -2156,15 +2160,15 @@ test_report_notifications() {
     saved_wayland="${WAYLAND_DISPLAY:-}"
     saved_dbus="${DBUS_SESSION_BUS_ADDRESS:-}"
     unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
-    SYSMAINT_NOTIFY_DRY_RUN=0
-    SYSMAINT_NOTIFY_REQUESTED=1
-    SYSMAINT_TIMER_NOTIFY=0
-    SYSMAINT_NOTIFY_SEND="$(command -v true)"
-    SYSMAINT_LOG_FILE="$sandbox/session.log"
-    : > "$SYSMAINT_LOG_FILE"
+    KNOWNSTATE_NOTIFY_DRY_RUN=0
+    KNOWNSTATE_NOTIFY_REQUESTED=1
+    KNOWNSTATE_TIMER_NOTIFY=0
+    KNOWNSTATE_NOTIFY_SEND="$(command -v true)"
+    KNOWNSTATE_LOG_FILE="$sandbox/session.log"
+    : > "$KNOWNSTATE_LOG_FILE"
     status=0
-    sysmaint_notify_report health "$helper_findings" "$helper_report" || status=$?
-    if (( status == 0 )) && grep -q 'no graphical/D-Bus session' "$SYSMAINT_LOG_FILE"; then
+    knownstate_notify_report health "$helper_findings" "$helper_report" || status=$?
+    if (( status == 0 )) && grep -q 'no graphical/D-Bus session' "$KNOWNSTATE_LOG_FILE"; then
         record_pass "headless notification degrades to INFO and exits 0"
     else
         record_fail "headless notification did not degrade cleanly"
@@ -2173,36 +2177,36 @@ test_report_notifications() {
     export WAYLAND_DISPLAY="$saved_wayland"
     export DBUS_SESSION_BUS_ADDRESS="$saved_dbus"
 
-    SYSMAINT_OVERVIEW_MODE=1
-    SYSMAINT_NOTIFY_DRY_RUN=1
-    SYSMAINT_NOTIFY_REQUESTED=1
-    SYSMAINT_TIMER_NOTIFY=0
-    SYSMAINT_NOTIFY_STATE_DIR="$sandbox/overview_state"
-    sysmaint_notify_report health "$helper_findings" "$helper_report"
+    KNOWNSTATE_OVERVIEW_MODE=1
+    KNOWNSTATE_NOTIFY_DRY_RUN=1
+    KNOWNSTATE_NOTIFY_REQUESTED=1
+    KNOWNSTATE_TIMER_NOTIFY=0
+    KNOWNSTATE_NOTIFY_STATE_DIR="$sandbox/overview_state"
+    knownstate_notify_report health "$helper_findings" "$helper_report"
     if [[ ! -e "$sandbox/overview_state/health.json" ]]; then
         record_pass "overview mode suppresses per-module notifications"
     else
         record_fail "overview mode recorded a per-module notification"
     fi
-    unset SYSMAINT_OVERVIEW_MODE
-    SYSMAINT_NOTIFY_REQUESTED=0
+    unset KNOWNSTATE_OVERVIEW_MODE
+    KNOWNSTATE_NOTIFY_REQUESTED=0
 
     units="$sandbox/units"
     settings="$sandbox/settings.conf"
     mkdir -p "$units"
-    cp "$SYSMAINT_ROOT/config/settings.conf" "$settings"
+    cp "$KNOWNSTATE_ROOT/config/settings.conf" "$settings"
     printf '[Service]\nExecStart=/usr/bin/true\n' \
-        > "$units/sysmaint-report-health.service"
-    before_hash=$(sha256sum "$units/sysmaint-report-health.service" | cut -d' ' -f1)
+        > "$units/knownstate-report-health.service"
+    before_hash=$(sha256sum "$units/knownstate-report-health.service" | cut -d' ' -f1)
 
     status=0
-    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
-        SYSMAINT_SETTINGS_FILE="$settings" \
+    KNOWNSTATE_TIMER_UNIT_DIR="$units" KNOWNSTATE_TIMER_DRY_RUN=1 \
+        KNOWNSTATE_SETTINGS_FILE="$settings" \
         bash "$timers" notify on >/dev/null 2>&1 || status=$?
-    after_hash=$(sha256sum "$units/sysmaint-report-health.service" | cut -d' ' -f1)
+    after_hash=$(sha256sum "$units/knownstate-report-health.service" | cut -d' ' -f1)
     if (( status == 0 )) \
         && grep -q '^TIMER_NOTIFY_ENABLED=true' "$settings" \
-        && [[ -f "$units/sysmaint-report-health.service.d/notify.conf" ]] \
+        && [[ -f "$units/knownstate-report-health.service.d/notify.conf" ]] \
         && [[ "$before_hash" == "$after_hash" ]]; then
         record_pass "timer notify on adds a drop-in without regenerating units"
     else
@@ -2210,8 +2214,8 @@ test_report_notifications() {
     fi
 
     status=0
-    out=$(SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
-        SYSMAINT_SETTINGS_FILE="$settings" \
+    out=$(KNOWNSTATE_TIMER_UNIT_DIR="$units" KNOWNSTATE_TIMER_DRY_RUN=1 \
+        KNOWNSTATE_SETTINGS_FILE="$settings" \
         bash "$timers" notify status 2>&1) || status=$?
     if (( status == 0 )) && [[ "$out" == *"Timer drop-ins: 1"* ]]; then
         record_pass "timer notify status reports setting and drop-in coverage"
@@ -2220,20 +2224,20 @@ test_report_notifications() {
     fi
 
     status=0
-    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
-        SYSMAINT_SETTINGS_FILE="$settings" \
+    KNOWNSTATE_TIMER_UNIT_DIR="$units" KNOWNSTATE_TIMER_DRY_RUN=1 \
+        KNOWNSTATE_SETTINGS_FILE="$settings" \
         bash "$timers" notify off >/dev/null 2>&1 || status=$?
     if (( status == 0 )) \
         && grep -q '^TIMER_NOTIFY_ENABLED=false' "$settings" \
-        && [[ ! -e "$units/sysmaint-report-health.service.d/notify.conf" ]]; then
+        && [[ ! -e "$units/knownstate-report-health.service.d/notify.conf" ]]; then
         record_pass "timer notify off removes the drop-in"
     else
         record_fail "timer notify off did not remove the drop-in"
     fi
 
     status=0
-    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
-        SYSMAINT_SETTINGS_FILE="$settings" \
+    KNOWNSTATE_TIMER_UNIT_DIR="$units" KNOWNSTATE_TIMER_DRY_RUN=1 \
+        KNOWNSTATE_SETTINGS_FILE="$settings" \
         bash "$timers" notify maybe >/dev/null 2>&1 || status=$?
     if (( status == 2 )); then
         record_pass "timer notify rejects invalid values with exit 2"
@@ -2241,16 +2245,16 @@ test_report_notifications() {
         record_fail "timer notify invalid value exited $status"
     fi
 
-    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
-        SYSMAINT_SETTINGS_FILE="$settings" \
+    KNOWNSTATE_TIMER_UNIT_DIR="$units" KNOWNSTATE_TIMER_DRY_RUN=1 \
+        KNOWNSTATE_SETTINGS_FILE="$settings" \
         bash "$timers" notify on >/dev/null 2>&1
-    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
-        SYSMAINT_SETTINGS_FILE="$settings" \
+    KNOWNSTATE_TIMER_UNIT_DIR="$units" KNOWNSTATE_TIMER_DRY_RUN=1 \
+        KNOWNSTATE_SETTINGS_FILE="$settings" \
         bash "$timers" enable health >/dev/null 2>&1
-    SYSMAINT_TIMER_UNIT_DIR="$units" SYSMAINT_TIMER_DRY_RUN=1 \
-        SYSMAINT_SETTINGS_FILE="$settings" \
+    KNOWNSTATE_TIMER_UNIT_DIR="$units" KNOWNSTATE_TIMER_DRY_RUN=1 \
+        KNOWNSTATE_SETTINGS_FILE="$settings" \
         bash "$timers" reset health >/dev/null 2>&1
-    if [[ ! -e "$units/sysmaint-report-health.service.d/notify.conf" ]]; then
+    if [[ ! -e "$units/knownstate-report-health.service.d/notify.conf" ]]; then
         record_pass "timer enable/reset reconcile the notification drop-in"
     else
         record_fail "timer reset left the notification drop-in behind"
@@ -2261,7 +2265,7 @@ test_report_notifications() {
         --groups 2 --files 5 --recoverable 1024 \
         --signature "abc:1024" --signature "def:2048" \
         --state-dir "$sandbox/state_dup" --deliver yes --dry-run 2>&1)
-    if [[ "$out" == *"TITLE=SysMaint Duplicate Scan — REVIEW"* \
+    if [[ "$out" == *"TITLE=Knownstate Duplicate Scan — REVIEW"* \
         && "$out" == *"Groups 2"* \
         && "$out" == *"New duplicate groups: 2"* \
         && "$out" == *"URGENCY=normal"* ]]; then
@@ -2281,27 +2285,28 @@ test_report_notifications() {
     fi
 
     rm -rf -- "$sandbox"
-    SYSMAINT_LOG_FILE="$saved_log"
+    KNOWNSTATE_LOG_FILE="$saved_log"
 }
 
 test_public_release_portability() {
     section "22. Public Release Portability & Ergonomics"
 
     local sandbox home settings base local fake status output version completion
+    local completion_dir
 
-    sandbox=$(mktemp -d "/tmp/sysmaint_public.XXXXXX")
+    sandbox=$(mktemp -d "/tmp/knownstate_public.XXXXXX")
     home="$sandbox/home"
     mkdir -p "$home" "$sandbox/bin" "$sandbox/config"
 
-    ln -s "$SYSMAINT_ROOT/sysmaint" "$sandbox/bin/sysmaint"
-    output=$(cd /tmp && HOME="$home" bash "$sandbox/bin/sysmaint" --version 2>&1)
-    if [[ "$output" == "Sysmaint version 0.7.0" ]]; then
+    ln -s "$KNOWNSTATE_ROOT/knownstate" "$sandbox/bin/knownstate"
+    output=$(cd /tmp && HOME="$home" bash "$sandbox/bin/knownstate" --version 2>&1)
+    if [[ "$output" == "Knownstate version 0.7.0" ]]; then
         record_pass "symlinked CLI resolves the real checkout from any directory"
     else
         record_fail "symlinked CLI did not resolve the real checkout: $output"
     fi
 
-    output=$(env -u SYSMAINT_ROOT python3 - "$SYSMAINT_ROOT" <<'PY'
+    output=$(env -u KNOWNSTATE_ROOT python3 - "$KNOWNSTATE_ROOT" <<'PY'
 import sys
 from pathlib import Path
 
@@ -2313,7 +2318,7 @@ print(report_retention.default_root().resolve())
 print(notify_engine.default_root().resolve())
 PY
 )
-    expected_root=$(readlink -f -- "$SYSMAINT_ROOT")
+    expected_root=$(readlink -f -- "$KNOWNSTATE_ROOT")
     if [[ "$output" == "$expected_root"$'\n'"$expected_root" ]]; then
         record_pass "Python fallback roots derive from their own repository location"
     else
@@ -2326,10 +2331,10 @@ PY
     printf 'APT_CACHE_WARN_MB=222\nREPORT_RETENTION_DAYS=0\nTIMER_NOTIFY_ENABLED=true\n' \
         > "$sandbox/config/local.conf"
 
-    output=$(SYSMAINT_ROOT="$SYSMAINT_ROOT" SYSMAINT_SETTINGS_FILE="$settings" bash -c \
-        'source "$SYSMAINT_ROOT/lib/common.sh"; sysmaint_source_settings; printf "%s" "$APT_CACHE_WARN_MB"' \
+    output=$(KNOWNSTATE_ROOT="$KNOWNSTATE_ROOT" KNOWNSTATE_SETTINGS_FILE="$settings" bash -c \
+        'source "$KNOWNSTATE_ROOT/lib/common.sh"; knownstate_source_settings; printf "%s" "$APT_CACHE_WARN_MB"' \
         2>/dev/null || true)
-    local_python=$(python3 - "$SYSMAINT_ROOT" "$settings" <<'PY'
+    local_python=$(python3 - "$KNOWNSTATE_ROOT" "$settings" <<'PY'
 import sys
 from pathlib import Path
 
@@ -2342,7 +2347,7 @@ PY
 )
 
     status=0
-    python3 "$SYSMAINT_ROOT/lib/timer_engine.py" set-notify \
+    python3 "$KNOWNSTATE_ROOT/lib/timer_engine.py" set-notify \
         --settings "$settings" off >/dev/null 2>&1 || status=$?
 
     if [[ "$output" == "222" ]] && [[ "$local_python" == "0" ]] \
@@ -2362,46 +2367,62 @@ PY
     chmod +x "$fake/systemctl"
 
     status=0
-    PATH="$fake:$PATH" SYSMAINT_TIMER_DRY_RUN=0 \
-        SYSMAINT_TIMER_UNIT_DIR="$sandbox/units" \
-        bash "$SYSMAINT_ROOT/modules/timers/report_timers.sh" \
+    PATH="$fake:$PATH" KNOWNSTATE_TIMER_DRY_RUN=0 \
+        KNOWNSTATE_TIMER_UNIT_DIR="$sandbox/units" \
+        bash "$KNOWNSTATE_ROOT/modules/timers/report_timers.sh" \
         enable overview >/dev/null 2>&1 || status=$?
 
-    if (( status != 0 )) && [[ ! -e "$sandbox/units/sysmaint-report-overview.service" ]] \
-        && [[ ! -e "$sandbox/units/sysmaint-report-overview.timer" ]]; then
+    if (( status != 0 )) && [[ ! -e "$sandbox/units/knownstate-report-overview.service" ]] \
+        && [[ ! -e "$sandbox/units/knownstate-report-overview.timer" ]]; then
         record_pass "broken systemd user manager fails before writing any units"
     else
         record_fail "broken user manager left partial units or exited successfully"
     fi
 
+    completion_dir="$home/.local/share/bash-completion/completions"
+    mkdir -p "$home/.local/bin" "$completion_dir"
+    ln -s "$KNOWNSTATE_ROOT/sysmaint" "$home/.local/bin/sysmaint"
+    ln -s "$KNOWNSTATE_ROOT/scripts/sysmaint-completion.bash" \
+        "$completion_dir/sysmaint"
     status=0
-    HOME="$home" bash "$SYSMAINT_ROOT/scripts/install.sh" >/dev/null 2>&1 || status=$?
+    XDG_DATA_HOME="$home/.local/share" HOME="$home" \
+        bash "$KNOWNSTATE_ROOT/scripts/install.sh" >/dev/null 2>&1 || status=$?
     completion=0
-    version=$(HOME="$home" "$home/.local/bin/sysmaint" --version 2>/dev/null || true)
-    [[ "$version" == "Sysmaint version 0.7.0" ]] || completion=1
+    version=$(HOME="$home" "$home/.local/bin/knownstate" --version 2>/dev/null || true)
+    [[ "$version" == "Knownstate version 0.7.0" ]] || completion=1
+    [[ -L "$home/.local/bin/knownstate" ]] || completion=1
     [[ -L "$home/.local/bin/sysmaint" ]] || completion=1
-    HOME="$home" bash "$SYSMAINT_ROOT/scripts/install.sh" \
+    [[ "$(readlink -- "$home/.local/bin/sysmaint")" == "$KNOWNSTATE_ROOT/knownstate" ]] || completion=1
+    [[ -L "$completion_dir/knownstate" ]] || completion=1
+    [[ -L "$completion_dir/sysmaint" ]] || completion=1
+    [[ "$(readlink -- "$completion_dir/sysmaint")" \
+        == "$KNOWNSTATE_ROOT/scripts/knownstate-completion.bash" ]] || completion=1
+    XDG_DATA_HOME="$home/.local/share" HOME="$home" \
+        bash "$KNOWNSTATE_ROOT/scripts/install.sh" \
         --uninstall >/dev/null 2>&1 || status=$?
     if (( status == 0 )) && (( completion == 0 )) \
-        && [[ ! -e "$home/.local/bin/sysmaint" ]]; then
-        record_pass "installer installs, verifies, and uninstalls under a temporary HOME"
+        && [[ ! -e "$home/.local/bin/knownstate" ]] \
+        && [[ ! -L "$home/.local/bin/sysmaint" ]] \
+        && [[ ! -L "$completion_dir/knownstate" ]] \
+        && [[ ! -L "$completion_dir/sysmaint" ]]; then
+        record_pass "installer repairs old alias links and uninstalls under a temporary HOME"
     else
         record_fail "installer temp-HOME lifecycle failed"
     fi
 
     status=0
-    SYSMAINT_SETTINGS_FILE="$settings" \
-        bash "$SYSMAINT_ROOT/modules/backup/auto_backup.sh" >/dev/null 2>&1 || status=$?
+    KNOWNSTATE_SETTINGS_FILE="$settings" \
+        bash "$KNOWNSTATE_ROOT/modules/backup/auto_backup.sh" >/dev/null 2>&1 || status=$?
     if (( status == 0 )); then
         record_pass "auto-backup exits cleanly when BACKUP_MOUNT_DIR is unset"
     else
         record_fail "auto-backup failed without a configured mount"
     fi
 
-    source "$SYSMAINT_ROOT/scripts/sysmaint-completion.bash"
-    COMP_WORDS=(sysmaint timer "")
+    source "$KNOWNSTATE_ROOT/scripts/knownstate-completion.bash"
+    COMP_WORDS=(knownstate timer "")
     COMP_CWORD=2
-    _sysmaint
+    _knownstate
     if [[ " ${COMPREPLY[*]} " == *" enable "* ]]; then
         record_pass "tab completion lists timer actions without side effects"
     else
@@ -2413,11 +2434,11 @@ PY
     # extracted files, and must never publish the host override file.
     # Name the extract the way GitHub actually names its release tarballs, to
     # prove the tree header does not depend on the checkout directory name.
-    local archive="$sandbox/SystemMaintenance-0.7.0"
+    local archive="$sandbox/Knownstate-0.7.0"
     mkdir -p "$archive"
     # Only .git and live runtime state are stripped: the host override must be
     # filtered by the helper itself, otherwise this assertion proves nothing.
-    if tar -C "$SYSMAINT_ROOT" --exclude=.git \
+    if tar -C "$KNOWNSTATE_ROOT" --exclude=.git \
         --exclude=reports --exclude=snapshots --exclude=logs --exclude=backups \
         --exclude=__pycache__ \
         -cf - . 2>/dev/null | tar -C "$archive" -xf - 2>/dev/null \
@@ -2427,11 +2448,11 @@ PY
         bash "$archive/scripts/sync_txt_mirror.sh" >/dev/null 2>&1 || status=$?
         bash "$archive/scripts/sync_txt_mirror.sh" --check >/dev/null 2>&1 || status=$?
         if (( status == 0 )) \
-            && cmp -s "$archive/docs/SystemMaintenance_Tree.txt" \
-                "$SYSMAINT_ROOT/docs/SystemMaintenance_Tree.txt" \
-            && cmp -s "$archive/SystemMaintenance_in_txt/selftest.txt" \
-                "$SYSMAINT_ROOT/SystemMaintenance_in_txt/selftest.txt" \
-            && [[ ! -e "$archive/SystemMaintenance_in_txt/local.txt" ]]; then
+            && cmp -s "$archive/docs/Knownstate_Tree.txt" \
+                "$KNOWNSTATE_ROOT/docs/Knownstate_Tree.txt" \
+            && cmp -s "$archive/Knownstate_in_txt/selftest.txt" \
+                "$KNOWNSTATE_ROOT/Knownstate_in_txt/selftest.txt" \
+            && [[ ! -e "$archive/Knownstate_in_txt/local.txt" ]]; then
             record_pass "non-Git source extract syncs an identical mirror and tree"
         else
             record_fail "non-Git source extract produced a divergent mirror or tree"

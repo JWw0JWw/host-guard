@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+
+# ============================================================
+# KNOWNSTATE - Linux System Maintenance Toolkit
+# Main command interface
+# Version: 0.7.0
+# ============================================================
+
+set -o nounset
+set -o pipefail
+
+KNOWNSTATE_ROOT="$(
+    cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd
+)"
+export KNOWNSTATE_ROOT
+
+# ------------------------------------------------------------
+# Load shared library
+# ------------------------------------------------------------
+
+if [[ ! -f "$KNOWNSTATE_ROOT/lib/common.sh" ]]; then
+    printf '[FAIL] Shared library not found.\n' >&2
+    exit 1
+fi
+
+source "$KNOWNSTATE_ROOT/lib/common.sh"
+
+# ------------------------------------------------------------
+# Load configuration
+# ------------------------------------------------------------
+
+KNOWNSTATE_CONFIG="${KNOWNSTATE_SETTINGS_FILE:-$KNOWNSTATE_ROOT/config/settings.conf}"
+
+if [[ ! -f "$KNOWNSTATE_CONFIG" ]]; then
+    warning "Configuration file missing."
+fi
+knownstate_source_settings "$KNOWNSTATE_CONFIG"
+
+KNOWNSTATE_VERSION="0.7.0"
+
+# ------------------------------------------------------------
+# Help
+# ------------------------------------------------------------
+
+show_help() {
+    banner
+
+    cat <<'HELP'
+Usage:
+    knownstate [command]
+
+Available commands:
+
+    help          Display help
+    version       Display toolkit version
+    test          Alias for selftest (foundation, integrity, catalog)
+    selftest      Run full toolkit self-test and integrity verification
+    health        Run system health check (--full|--quiet)
+    boot          Read-only boot, kernel, and crash analysis (--full|--quiet)
+    network       Read-only network gateway, DNS, and interface error audit (--full|--quiet)
+    storage       Run storage audit (--full|--quiet)
+    hardware      Read-only thermal, throttling, and drive-health audit (--full|--quiet)
+    duplicates    Find duplicate files (read-only; --clean to review, --full|--quiet)
+    backup        Create, list, verify, and test-restore backups
+    security      Read-only security baseline audit (--full|--quiet)
+    packages      Read-only package inventory and database audit (--full|--quiet)
+    diagnostics   Read-only system hardware and environment inventory
+    timer         Manage scheduled systemd user report timers and notifications
+    maintenance   Run maintenance audit (--full|--quiet) or action (clean-cache, autoremove, etc.)
+    log           Display maintenance log
+    overview      Run all read-only audits and generate a master report (--full|--quiet)
+    overview diff Compare latest overview report against the previous
+    trends        Compare current system metrics against saved baseline
+    changes       Compare installed packages, services, and cron against baseline
+    investigate   Run targeted multi-stage diagnostics by topic or Finding ID
+
+Examples:
+
+    knownstate help
+    knownstate version
+    knownstate test
+    knownstate health
+    knownstate boot
+    knownstate network
+    knownstate storage
+    knownstate hardware
+    knownstate duplicates
+    knownstate backup inspect
+    knownstate backup create DESTINATION project
+    knownstate backup test-restore ARCHIVE
+    knownstate duplicates --clean
+    knownstate security
+    knownstate packages
+    knownstate diagnostics
+    knownstate timer status
+    knownstate timer enable overview
+    knownstate timer notify on
+    knownstate maintenance
+    knownstate maintenance clean-cache
+    knownstate log
+    knownstate overview
+    knownstate overview diff
+    knownstate trends
+    knownstate changes
+    knownstate investigate
+
+Report output:
+    Every report-writing command saves its full report under reports/.
+    The terminal shows a compact digest of concerns and fix hints; add
+    --full to stream the complete report or --quiet for counts and the
+    report path only. Add --notify to request a one-time desktop
+    notification (a GUI/D-Bus session is required).
+
+        knownstate overview --full
+        knownstate duplicates --quiet
+        knownstate security --full
+        knownstate maintenance audit --quiet
+        knownstate health --quiet
+        knownstate boot --full
+
+HELP
+    printf '\nProject location:\n    %s\n' "$KNOWNSTATE_ROOT"
+}
+
+# ------------------------------------------------------------
+# Version
+# ------------------------------------------------------------
+
+show_version() {
+    printf 'Knownstate version %s\n' "$KNOWNSTATE_VERSION"
+}
+
+# ------------------------------------------------------------
+# Health module
+# ------------------------------------------------------------
+
+run_health_module() {
+    local module="$KNOWNSTATE_ROOT/modules/health/health_check.sh"
+
+    if [[ -f "$module" ]]; then
+        bash "$module" "$@"
+    else
+        error "Health module not found: $module"
+        return 1
+    fi
+}
+
+# ------------------------------------------------------------
+# Display log
+# ------------------------------------------------------------
+
+show_log() {
+    if [[ -f "$KNOWNSTATE_LOG_FILE" ]]; then
+        cat "$KNOWNSTATE_LOG_FILE"
+    else
+        warning "No log file exists yet."
+    fi
+}
+
+# ------------------------------------------------------------
+# Command dispatcher
+# ------------------------------------------------------------
+
+case "${1:-help}" in
+
+    help|-h|--help)
+        show_help
+        ;;
+
+    version|-v|--version)
+        show_version
+        ;;
+
+    test)
+        bash "$KNOWNSTATE_ROOT/modules/selftest/selftest.sh" "${@:2}"
+        ;;
+	selftest)
+		bash "$KNOWNSTATE_ROOT/modules/selftest/selftest.sh" "${@:2}"
+		;;
+		
+    health)
+        run_health_module "${@:2}"
+        ;;
+
+	boot)
+        bash "$KNOWNSTATE_ROOT/modules/boot/boot_audit.sh" "${@:2}"
+        ;;
+
+	network)
+        bash "$KNOWNSTATE_ROOT/modules/network/network_audit.sh" "${@:2}"
+        ;;
+
+    storage)
+        bash "$KNOWNSTATE_ROOT/modules/storage/storage_audit.sh" "${@:2}"
+        ;;
+
+    hardware)
+        bash "$KNOWNSTATE_ROOT/modules/hardware/hardware_audit.sh" "${@:2}"
+        ;;
+
+    duplicates)
+        # Honor DUPLICATE_* settings; explicit CLI flags still override
+        # them because argparse keeps the last occurrence of a flag.
+        knownstate_source_settings \
+            "${KNOWNSTATE_SETTINGS_FILE:-$KNOWNSTATE_ROOT/config/settings.conf}"
+        python3 "$KNOWNSTATE_ROOT/modules/storage/duplicate_scan.py" \
+            --scan-dir "${DUPLICATE_SCAN_DIR:-$HOME}" \
+            --min-size-mib "${DUPLICATE_MIN_SIZE_MIB:-1}" \
+            "${@:2}"
+        ;;
+
+    overview)
+        bash "$KNOWNSTATE_ROOT/modules/overview/overview.sh" "${@:2}"
+        ;;
+   
+    trends)
+        if (( $# > 2 )); then
+            error "Unexpected trends arguments: ${*:3}"
+            exit 2
+        fi
+        python3 "$KNOWNSTATE_ROOT/lib/baseline_engine.py" "${2:-preview}"
+        ;;
+        
+    changes)
+        if (( $# > 2 )); then
+            error "Unexpected changes arguments: ${*:3}"
+            exit 2
+        fi
+        python3 "$KNOWNSTATE_ROOT/lib/drift_engine.py" "${2:-preview}"
+        ;;
+    
+    investigate)
+        bash "$KNOWNSTATE_ROOT/modules/investigate/investigate.sh" "${@:2}"
+        ;;
+
+    backup)
+        bash "$KNOWNSTATE_ROOT/modules/backup/backup.sh" "${@:2}"
+        ;;
+
+    security)
+        bash "$KNOWNSTATE_ROOT/modules/security/security_audit.sh" "${@:2}"
+        ;;
+
+    packages)
+        bash "$KNOWNSTATE_ROOT/modules/packages/package_audit.sh" "${@:2}"
+        ;;
+
+    diagnostics)
+        bash "$KNOWNSTATE_ROOT/modules/diagnostics/diagnostics.sh" "${@:2}"
+        ;;
+
+    timer)
+        bash "$KNOWNSTATE_ROOT/modules/timers/report_timers.sh" "${@:2}"
+        ;;
+
+    maintenance)
+        case "${2:-audit}" in
+            audit)
+                bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_audit.sh" "${@:3}"
+                ;;
+            help|-h|--help)
+                bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_audit.sh" "$2"
+                printf '\n'
+                bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh" help
+                ;;
+            --full|--quiet|--notify)
+                bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_audit.sh" "${@:2}"
+                ;;
+            *)
+                bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh" "${@:2}"
+                ;;
+        esac
+        ;;
+
+    log)
+        show_log
+        ;;
+
+    *)
+        error "Unknown command: $1"
+        printf '\n'
+        show_help
+        exit 2
+        ;;
+
+esac

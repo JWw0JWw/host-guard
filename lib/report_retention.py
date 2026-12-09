@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # ============================================================
-# SYSMAINT - Report Retention Engine
+# KNOWNSTATE - Report Retention Engine
 # File: lib/report_retention.py
 # Version: 0.7.0
 # Selects and prunes timestamped reports by age and per-type
@@ -60,7 +60,7 @@ SETTINGS_PATTERN = re.compile(
 def default_root():
     return Path(
         os.environ.get(
-            "SYSMAINT_ROOT",
+            "KNOWNSTATE_ROOT",
             str(Path(__file__).resolve().parent.parent),
         )
     )
@@ -69,7 +69,7 @@ def default_root():
 def default_reports_dir():
     return Path(
         os.environ.get(
-            "SYSMAINT_REPORTS_DIR",
+            "KNOWNSTATE_REPORTS_DIR",
             str(default_root() / "reports"),
         )
     )
@@ -78,7 +78,7 @@ def default_reports_dir():
 def default_settings_path():
     return Path(
         os.environ.get(
-            "SYSMAINT_SETTINGS_FILE",
+            "KNOWNSTATE_SETTINGS_FILE",
             str(default_root() / "config/settings.conf"),
         )
     )
@@ -381,7 +381,7 @@ def parse_max_overrides(raw_values):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description="Select or prune SysMaint reports by age and per-type count."
+        description="Select or prune Knownstate reports by age and per-type count."
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
