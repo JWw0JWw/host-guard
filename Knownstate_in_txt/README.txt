@@ -1,5 +1,11 @@
 # Knownstate
 
+[![CI](https://github.com/JWw0JWw/knownstate/actions/workflows/ci.yml/badge.svg)](https://github.com/JWw0JWw/knownstate/actions/workflows/ci.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/JWw0JWw/knownstate)](https://github.com/JWw0JWw/knownstate/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Ubuntu%20%7C%20Debian-E95420)](#requirements)
+[![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero%20(Bash%20%2B%20Python%203)-success)](#requirements)
+
 Lightweight, read-first Linux health auditing, baseline drift detection, and
 guarded remediation. Version **0.7.0**.
 
@@ -24,6 +30,20 @@ separate, explicit action workflow with a preview and confirmation gate.
 4. **Portability.** No personal usernames, hostnames, or host-specific mount
    UUIDs are required in tracked defaults. Host-specific values belong in the
    ignored `config/local.conf`.
+
+## Why Knownstate?
+
+- **No background daemons.** Nothing runs until you start it. Scheduled reports
+  are opt-in, unprivileged `systemd --user` timers.
+- **No external dependencies.** No `pip` packages, no virtual environment, no
+  build step. Standard Ubuntu/Debian Bash and Python 3 run it as-is.
+- **Readable by default.** A compact terminal digest for each report
+  (`overview`, `health`, `security`, and the rest), a complete timestamped
+  report saved under `reports/`, and `knownstate investigate <ID>` for the full
+  drill-down on any finding.
+- **Safe by design.** The 4-tier remediation model keeps every routine audit
+  read-only: no state changes and no `sudo` prompt. Actions that change the
+  system are separate, explicit, and always previewed and confirmed.
 
 ## Requirements
 
