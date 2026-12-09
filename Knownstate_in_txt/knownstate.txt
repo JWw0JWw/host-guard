@@ -55,21 +55,21 @@ Available commands:
     version       Display toolkit version
     test          Alias for selftest (foundation, integrity, catalog)
     selftest      Run full toolkit self-test and integrity verification
-    health        Run system health check (--full|--quiet)
-    boot          Read-only boot, kernel, and crash analysis (--full|--quiet)
-    network       Read-only network gateway, DNS, and interface error audit (--full|--quiet)
-    storage       Run storage audit (--full|--quiet)
-    hardware      Read-only thermal, throttling, and drive-health audit (--full|--quiet)
+    health        Run system health check (--json|--full|--quiet)
+    boot          Read-only boot, kernel, and crash analysis (--json|--full|--quiet)
+    network       Read-only network gateway, DNS, and interface error audit (--json|--full|--quiet)
+    storage       Run storage audit (--json|--full|--quiet)
+    hardware      Read-only thermal, throttling, and drive-health audit (--json|--full|--quiet)
     duplicates    Find duplicate files (read-only; --clean to review, --full|--quiet)
     backup        Create, list, verify, and test-restore backups
-    security      Read-only security baseline audit (--full|--quiet)
-    packages      Read-only package inventory and database audit (--full|--quiet)
+    security      Read-only security baseline audit (--json|--full|--quiet)
+    packages      Read-only package inventory and database audit (--json|--full|--quiet)
     diagnostics   Read-only system hardware and environment inventory
     doctor        Read-only environment and readiness check for this host
     timer         Manage scheduled systemd user report timers and notifications
-    maintenance   Run maintenance audit (--full|--quiet) or action (clean-cache, autoremove, etc.)
+    maintenance   Run maintenance audit (--json|--full|--quiet) or action (clean-cache, autoremove, etc.)
     log           Display maintenance log
-    overview      Run all read-only audits and generate a master report (--full|--quiet)
+    overview      Run all read-only audits and generate a master report (--json|--full|--quiet)
     overview diff Compare latest overview report against the previous
     trends        Compare current system metrics against saved baseline
     changes       Compare installed packages, services, and cron against baseline
@@ -110,10 +110,14 @@ Report output:
     Every report-writing command saves its full report under reports/.
     The terminal shows a compact digest of concerns and fix hints; add
     --full to stream the complete report or --quiet for counts and the
-    report path only. Add --notify to request a one-time desktop
-    notification (a GUI/D-Bus session is required).
+    report path only. Add --json for a single machine-readable JSON
+    document on stdout (conflicts with --full/--quiet). Add --notify to
+    request a one-time desktop notification (a GUI/D-Bus session is
+    required).
 
         knownstate overview --full
+        knownstate overview --json
+        knownstate health --json
         knownstate duplicates --quiet
         knownstate security --full
         knownstate maintenance audit --quiet
@@ -269,7 +273,7 @@ case "${1:-help}" in
                 printf '\n'
                 bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh" help
                 ;;
-            --full|--quiet|--notify)
+            --full|--quiet|--json|--notify)
                 bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_audit.sh" "${@:2}"
                 ;;
             *)

@@ -123,6 +123,10 @@ All audit modules must integrate with `lib/common.sh` and `lib/findings_engine.p
 3. **Catalog Registration (`config/diagnostic_catalog.json`):**
    - Every `KNOWNSTATE_*` string literal used in any `.sh` module **must** exist in `config/diagnostic_catalog.json` (enforced automatically by `knownstate selftest`).
    - Required JSON keys per finding: `"category"`, `"default_severity"`, `"title"`, `"significance"`, `"diagnostics"` (list of shell command strings; supports declared `{KEY}` placeholders). Optional key: `"remediation"`.
+4. **Machine-Readable Output (`--json`):**
+   - Every standalone report writer (`health`, `boot`, `network`, `storage`, `hardware`, `security`, `packages`, `maintenance audit`) and `knownstate overview` accept `--json`, alone or with `--notify`. The complete human-readable report is still saved under `reports/`, dual retention still runs, and notifications still respect `--notify` / `KNOWNSTATE_TIMER_NOTIFY=1`.
+   - In json mode stdout carries exactly one JSON document from `lib/findings_engine.py render-json` (`schema_version` `1.0`, `tool`, `version`, `command`, `overall_status`, `counts`, `report_path`, per-module `modules` roll-up for `overview`, and every finding with `id`/`title`/`category`/`context`/`actionable`/`remediation_level`/`remediation_command`/`investigate_command`). Module banners and `[INFO]`/`[PASS]` chatter stay out of stdout, and retention warnings go to stderr.
+   - `knownstate_resolve_terminal_detail` in `lib/common.sh` resolves the flag, and `--json` conflicts with `--full` or `--quiet` (exit `2` in either order). `KNOWNSTATE_OVERVIEW_MODE=1` keeps sub-modules on the text capture, so `overview --json` never emits nested JSON objects.
 
 ---
 

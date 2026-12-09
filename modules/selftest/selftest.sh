@@ -2588,6 +2588,178 @@ test_doctor_command() {
 }
 
 # ------------------------------------------------------------
+# 24. Machine-readable --json output
+# ------------------------------------------------------------
+
+test_json_output() {
+    section "24. Machine-Readable --json Output"
+
+    local engine="$KNOWNSTATE_FINDINGS_ENGINE"
+    local catalog="$KNOWNSTATE_CATALOG_FILE"
+    local cli="$KNOWNSTATE_ROOT/knownstate"
+    local sandbox synthetic report output status parsed overview_ok
+
+    sandbox=$(mktemp -d "/tmp/knownstate_json.XXXXXX")
+    synthetic="$sandbox/findings.tsv"
+    report="$sandbox/report.txt"
+    printf 'Complete human report\n' > "$report"
+
+    cat > "$synthetic" <<'EOF'
+2026-01-01 00:00:01	selftest	PASS	KNOWNSTATE_DISK_SPACE_OK	Disk looks fine
+2026-01-01 00:00:02	selftest	NOTICE	KNOWNSTATE_APT_CACHE_LARGE	Cache is large	size=900MB
+2026-01-01 00:00:03	selftest	WARN	KNOWNSTATE_SERVICE_FAILURE	Unit failed	unit=demo.service	UNIT=demo.service
+EOF
+
+    status=0
+    output=$(python3 "$engine" render-json "$synthetic" "$catalog" \
+        "$report" "knownstate health" --multi-module 2>&1) || status=$?
+    printf '%s' "$output" > "$sandbox/synthetic.json"
+
+    parsed=$(python3 - "$sandbox/synthetic.json" "$report" <<'PY'
+import json, sys
+
+data = json.load(open(sys.argv[1]))
+rank = {"CRITICAL": 4, "WARN": 3, "NOTICE": 2, "INFO": 1, "PASS": 0}
+order = [rank[f["severity"]] for f in data["findings"]]
+warn = next(f for f in data["findings"] if f["severity"] == "WARN")
+
+checks = [
+    data["schema_version"] == "1.0",
+    data["tool"] == "knownstate",
+    data["version"] == "0.7.0",
+    data["command"] == "knownstate health",
+    data["overall_status"] == "REVIEW (Warnings Detected)",
+    data["counts"] == {
+        "passed": 1,
+        "info": 0,
+        "notice": 1,
+        "warn": 1,
+        "critical": 0,
+        "actionable": 2,
+    },
+    data["report_path"] == sys.argv[2],
+    len(data["modules"]) == 1,
+    data["modules"][0]["module"] == "selftest",
+    data["modules"][0]["actionable"] == 2,
+    order == sorted(order, reverse=True),
+    warn["actionable"] is True,
+    warn["remediation_level"] == 3,
+    warn["remediation_command"] == "systemctl restart demo.service",
+    warn["investigate_command"] == "knownstate investigate KNOWNSTATE_SERVICE_FAILURE",
+    warn["context"].get("UNIT") == "demo.service",
+    bool(warn["title"]) and bool(warn["category"]),
+]
+print("ok" if all(checks) else "bad")
+PY
+)
+
+    if (( status == 0 )) && [[ "$parsed" == "ok" ]]; then
+        record_pass "render-json emits the documented schema, counts, and severity order"
+    else
+        record_fail "render-json output does not match the documented schema"
+    fi
+
+    check_json() {
+        local label="$1"
+        shift
+        local out probe_status valid
+
+        probe_status=0
+        out=$(bash "$cli" "$@" 2>/dev/null) || probe_status=$?
+        printf '%s' "$out" > "$sandbox/live.json"
+
+        valid=0
+        if (( probe_status == 0 )); then
+            valid=$(python3 - "$sandbox/live.json" <<'PY'
+import json, sys
+
+data = json.load(open(sys.argv[1]))
+print(
+    "1"
+    if data["tool"] == "knownstate"
+    and data["schema_version"] == "1.0"
+    and data["command"].startswith("knownstate ")
+    and isinstance(data["counts"]["passed"], int)
+    else "0"
+)
+PY
+)
+        fi
+
+        if [[ "$valid" == "1" ]]; then
+            record_pass "$label --json prints one valid JSON document"
+        else
+            record_fail "$label --json output is not valid JSON (exit $probe_status)"
+        fi
+    }
+
+    check_json "health" health --json
+    check_json "security" security --json
+    check_json "maintenance" maintenance --json
+    check_json "maintenance audit" maintenance audit --json
+
+    status=0
+    bash "$cli" overview --json > "$sandbox/overview.json" 2>/dev/null || status=$?
+    overview_ok=0
+    if (( status == 0 )); then
+        overview_ok=$(python3 - "$sandbox/overview.json" <<'PY'
+import json, os, sys
+
+data = json.load(open(sys.argv[1]))
+keys = {"module", "passed", "info", "notice", "warn", "critical", "actionable"}
+ok = (
+    data["command"] == "knownstate overview"
+    and len(data["modules"]) >= 2
+    and all(set(module) == keys for module in data["modules"])
+    and os.path.isfile(data["report_path"])
+)
+print("1" if ok else "0")
+PY
+)
+    fi
+
+    if [[ "$overview_ok" == "1" ]] \
+        && ! grep -q '^\[INFO\]' "$sandbox/overview.json"; then
+        record_pass "overview --json prints only JSON with a roll-up and saved report"
+    else
+        record_fail "overview --json is incomplete, noisy, or saved no report"
+    fi
+
+    status=0
+    output=$(KNOWNSTATE_NOTIFY_DRY_RUN=1 bash "$cli" security --json --notify \
+        2>/dev/null) || status=$?
+    printf '%s' "$output" > "$sandbox/notify.json"
+    parsed=$(python3 - "$sandbox/notify.json" <<'PY'
+import json, sys
+
+data = json.load(open(sys.argv[1]))
+print("ok" if data["command"] == "knownstate security" else "bad")
+PY
+)
+    if (( status == 0 )) && [[ "$parsed" == "ok" ]]; then
+        record_pass "--json works together with --notify"
+    else
+        record_fail "--json --notify did not produce one JSON document"
+    fi
+
+    probe() {
+        local probe_status=0
+        "$@" >/dev/null 2>&1 || probe_status=$?
+        printf '%s' "$probe_status"
+    }
+
+    if [[ "$(probe bash "$cli" health --json --quiet)" == "2" ]] \
+        && [[ "$(probe bash "$cli" health --full --json)" == "2" ]] \
+        && [[ "$(probe bash "$cli" overview --json --full)" == "2" ]]; then
+        record_pass "--json conflicts with --full/--quiet and exits 2"
+    else
+        record_fail "conflicting --json detail flags did not exit 2"
+    fi
+
+    rm -rf -- "$sandbox"
+}
+
+# ------------------------------------------------------------
 # Main execution
 # ------------------------------------------------------------
 
@@ -2615,6 +2787,7 @@ test_report_retention
 test_report_notifications
 test_public_release_portability
 test_doctor_command
+test_json_output
 
 section "Self-Test Summary"
 info "Checks Passed : $PASS_COUNT"

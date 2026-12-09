@@ -125,6 +125,7 @@ compatibility alias that points at `knownstate`. The alias remains until v1.0.
 ```bash
 knownstate doctor               # first-run setup & readiness check
 knownstate overview              # all read-only audits, compact digest
+knownstate health --json         # one machine-readable JSON document on stdout
 knownstate overview --full       # stream the complete saved report
 knownstate overview --quiet      # counts and report path only
 
@@ -146,6 +147,25 @@ Every report-writing command saves its complete report under `reports/` and
 prints a compact digest. Add `--full` for the complete report or `--quiet` for
 counts and the saved path. `--notify` requests a one-time desktop notification
 on a manual run.
+
+Add `--json` for machine-readable output. stdout then carries exactly one JSON
+document and nothing else, so it pipes straight into `jq` or
+`python3 -m json.tool`:
+
+```bash
+knownstate health --json | jq '.counts, .findings[].id'
+knownstate overview --json | jq '.modules'
+```
+
+The document has `schema_version` (`1.0`), `tool`, `version`, `command`,
+`overall_status`, `counts` (`passed`, `info`, `notice`, `warn`, `critical`,
+`actionable`), `report_path`, `modules` (the per-module roll-up, populated for
+`overview`), and `findings`. Every finding carries `timestamp`, `module`,
+`severity`, `id`, `title`, `category`, `message`, `evidence`, `context`,
+`actionable`, `remediation_level`, `remediation_command`, and
+`investigate_command`, sorted by severity. The complete human-readable report is
+still saved, retention still runs, and `--notify` still works. `--json` conflicts
+with `--full` and `--quiet` and exits `2`.
 
 ## Setup check
 

@@ -33,22 +33,19 @@ fi
 
 while (( $# > 0 )); do
     case "$1" in
-        --full)
-            KNOWNSTATE_TERMINAL_DETAIL="full"
-            ;;
-        --quiet)
-            KNOWNSTATE_TERMINAL_DETAIL="quiet"
+        --full|--quiet|--json)
+            knownstate_resolve_terminal_detail "${1#--}" || exit 2
             ;;
         --notify)
             KNOWNSTATE_NOTIFY_REQUESTED=1
             ;;
         help|-h|--help)
-            info "Usage: knownstate health [--full|--quiet] [--notify]"
+            info "Usage: knownstate health [--json|--full|--quiet] [--notify]"
             exit 0
             ;;
         *)
             error "Unexpected health arguments: $*"
-            info "Usage: knownstate health [--full|--quiet] [--notify]"
+            info "Usage: knownstate health [--json|--full|--quiet] [--notify]"
             exit 2
             ;;
     esac

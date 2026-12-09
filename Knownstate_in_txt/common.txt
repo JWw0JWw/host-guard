@@ -114,6 +114,35 @@ banner() {
 
 KNOWNSTATE_TERMINAL_DETAIL="${KNOWNSTATE_TERMINAL_DETAIL:-compact}"
 
+# Resolve one terminal-detail flag against the current mode.
+# `--full` and `--quiet` keep their last-wins behavior; `--json` must never be
+# combined with either of them, so a conflicting request exits 2.
+knownstate_resolve_terminal_detail() {
+    local requested="$1"
+    local current="${KNOWNSTATE_TERMINAL_DETAIL:-compact}"
+
+    case "$requested" in
+        full|quiet)
+            if [[ "$current" == "json" ]]; then
+                error "Cannot combine --json with --full or --quiet."
+                return 2
+            fi
+            ;;
+        json)
+            if [[ "$current" == "full" || "$current" == "quiet" ]]; then
+                error "Cannot combine --json with --full or --quiet."
+                return 2
+            fi
+            ;;
+        *)
+            error "Unknown terminal detail: $requested"
+            return 2
+            ;;
+    esac
+
+    KNOWNSTATE_TERMINAL_DETAIL="$requested"
+}
+
 # Print the compact/quiet terminal digest for a saved report.
 knownstate_render_digest() {
     local mode="$1"
@@ -246,6 +275,32 @@ knownstate_report_module() {
             printf '\nReport saved to: %s\n' "$report_file"
         } | tee "$report_file"
         knownstate_prune_reports "$module"
+        return
+    fi
+
+    if [[ "$KNOWNSTATE_TERMINAL_DETAIL" == "json" ]]; then
+        "$audit_function" > "$report_file"
+
+        # Render before finalize_findings consumes (and removes) the file.
+        local json_document=""
+        if [[ -f "$KNOWNSTATE_FINDINGS_ENGINE" ]] && command_exists python3; then
+            json_document=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-json \
+                "$KNOWNSTATE_FINDINGS_FILE" "$KNOWNSTATE_CATALOG_FILE" \
+                "$report_file" "knownstate ${module}" 2>/dev/null || true)
+        fi
+
+        knownstate_notify_report "$module" "$KNOWNSTATE_FINDINGS_FILE" "$report_file"
+        finalize_findings >> "$report_file"
+        printf '\nReport saved to: %s\n' "$report_file" >> "$report_file"
+
+        if [[ -n "$json_document" ]]; then
+            printf '%s\n' "$json_document"
+        else
+            printf '[FAIL] JSON output unavailable; see %s\n' "$report_file" >&2
+        fi
+
+        # Keep stdout parseable: retention warnings go to stderr.
+        knownstate_prune_reports "$module" >&2
         return
     fi
 

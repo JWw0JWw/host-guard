@@ -933,10 +933,43 @@ done
 if [[ -z "$missing_notify_flags" ]] \
     && grep -q -- '--notify' "$ROOT/modules/overview/overview.sh" \
     && grep -q -- '--notify' "$ROOT/modules/storage/duplicate_scan.py" \
-    && grep -q -- '--full|--quiet|--notify' "$ROOT/knownstate"; then
+    && grep -q -- '--json|--full|--quiet' "$ROOT/knownstate"; then
     pass "All timed report commands accept --notify"
 else
     fail "Missing --notify support: $missing_notify_flags"
+fi
+
+json_modules=""
+for module in health/health_check.sh boot/boot_audit.sh network/network_audit.sh \
+    storage/storage_audit.sh hardware/hardware_audit.sh security/security_audit.sh \
+    packages/package_audit.sh maintenance/maintenance_audit.sh overview/overview.sh; do
+    grep -q -- '--json' "$ROOT/modules/$module" || json_modules+="$module "
+done
+if [[ -z "$json_modules" ]] \
+    && grep -q 'render-json' "$ROOT/lib/findings_engine.py" \
+    && grep -q 'knownstate_resolve_terminal_detail' "$ROOT/lib/common.sh" \
+    && grep -q -- '--multi-module' "$ROOT/modules/overview/overview.sh" \
+    && grep -q -- '--json' "$ROOT/scripts/knownstate-completion.bash" \
+    && grep -q -- '--json' "$ROOT/knownstate" \
+    && grep -q -- '--json' "$ROOT/README.md" \
+    && grep -q -- '--json' "$ROOT/AGENTS.md"; then
+    pass "--json is wired through the engine, every report writer, CLI, completion, and docs"
+else
+    fail "--json support is missing: $json_modules"
+fi
+
+json_quiet_status=0
+bash "$ROOT/knownstate" health --json --quiet >/dev/null 2>&1 || json_quiet_status=$?
+json_full_status=0
+bash "$ROOT/knownstate" overview --json --full >/dev/null 2>&1 || json_full_status=$?
+json_output_status=0
+bash "$ROOT/knownstate" health --json 2>/dev/null | python3 -m json.tool >/dev/null 2>&1 \
+    || json_output_status=$?
+if (( json_quiet_status == 2 )) && (( json_full_status == 2 )) \
+    && (( json_output_status == 0 )); then
+    pass "--json emits parseable JSON and rejects --quiet/--full with exit 2"
+else
+    fail "--json output or conflicting-flag exit codes are broken"
 fi
 
 if grep -q 'Path(__file__).resolve()' "$ROOT/lib/report_retention.py" \

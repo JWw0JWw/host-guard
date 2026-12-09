@@ -160,26 +160,54 @@ generate_overview() {
             "$summary_counts" "$priority_block" "$diagnostics_block" \
             > "$report_file"
 
-        knownstate_render_digest "$KNOWNSTATE_TERMINAL_DETAIL" \
-            "$shared_findings" "$report_file" "KNOWNSTATE OVERVIEW" \
-            "knownstate overview --full"
+        if [[ "$KNOWNSTATE_TERMINAL_DETAIL" != "json" ]]; then
+            knownstate_render_digest "$KNOWNSTATE_TERMINAL_DETAIL" \
+                "$shared_findings" "$report_file" "KNOWNSTATE OVERVIEW" \
+                "knownstate overview --full"
+        fi
     fi
 
     knownstate_notify_report "overview" "$shared_findings" "$report_file"
+
+    # Opt-in Level 1 automation: never modify disk unless explicitly enabled.
+    if [[ "${AUTO_CLEAN_EXPIRED_REPORTS:-false}" == "true" ]]; then
+        if [[ "$KNOWNSTATE_TERMINAL_DETAIL" == "json" ]]; then
+            {
+                section "Automatic Level 1 Report Retention Cleanup"
+                bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh" \
+                    clean-reports --auto \
+                    || warning "Automatic report retention cleanup failed."
+            } >> "$report_file"
+        else
+            section "Automatic Level 1 Report Retention Cleanup"
+            if ! bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh" \
+                clean-reports --auto; then
+                warning "Automatic report retention cleanup failed."
+            fi
+        fi
+    fi
+
+    # stdout carries exactly one JSON document in json mode.
+    if [[ "$KNOWNSTATE_TERMINAL_DETAIL" == "json" ]]; then
+        local json_document=""
+        json_document=$(python3 "$KNOWNSTATE_FINDINGS_ENGINE" render-json \
+            "$shared_findings" "$KNOWNSTATE_CATALOG_FILE" "$report_file" \
+            "knownstate overview" --multi-module 2>/dev/null || true)
+        if [[ -n "$json_document" ]]; then
+            printf '%s\n' "$json_document"
+        else
+            printf '[FAIL] JSON output unavailable; see %s\n' "$report_file" >&2
+        fi
+    fi
 
     rm -f -- "$shared_findings" "$body_file"
     unset KNOWNSTATE_SHARED_FINDINGS_FILE
     log_write "INFO" "Generated overview report: $report_file"
 
-    knownstate_prune_reports "overview"
-
-    # Opt-in Level 1 automation: never modify disk unless explicitly enabled.
-    if [[ "${AUTO_CLEAN_EXPIRED_REPORTS:-false}" == "true" ]]; then
-        section "Automatic Level 1 Report Retention Cleanup"
-        if ! bash "$KNOWNSTATE_ROOT/modules/maintenance/maintenance_actions.sh" \
-            clean-reports --auto; then
-            warning "Automatic report retention cleanup failed."
-        fi
+    if [[ "$KNOWNSTATE_TERMINAL_DETAIL" == "json" ]]; then
+        knownstate_prune_reports "overview" >&2
+    else
+        knownstate_prune_reports "overview"
     fi
 }
 
@@ -187,16 +215,12 @@ generate_overview() {
 # Entrypoint
 # ------------------------------------------------------------
 
-overview_detail="compact"
 overview_subcommand=""
 
 for argument in "$@"; do
     case "$argument" in
-        --full)
-            overview_detail="full"
-            ;;
-        --quiet)
-            overview_detail="quiet"
+        --full|--quiet|--json)
+            knownstate_resolve_terminal_detail "${argument#--}" || exit 2
             ;;
         --notify)
             KNOWNSTATE_NOTIFY_REQUESTED=1
@@ -209,13 +233,11 @@ for argument in "$@"; do
             ;;
         *)
             error "Unknown overview subcommand: $argument"
-            info "Usage: knownstate overview [run|diff] [--full|--quiet] [--notify]"
+            info "Usage: knownstate overview [run|diff] [--json|--full|--quiet] [--notify]"
             exit 2
             ;;
     esac
 done
-
-KNOWNSTATE_TERMINAL_DETAIL="$overview_detail"
 
 case "${overview_subcommand:-run}" in
     run)
@@ -225,6 +247,6 @@ case "${overview_subcommand:-run}" in
         compare_reports
         ;;
     help)
-        info "Usage: knownstate overview [run|diff] [--full|--quiet] [--notify]"
+        info "Usage: knownstate overview [run|diff] [--json|--full|--quiet] [--notify]"
         ;;
 esac
