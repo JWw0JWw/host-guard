@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Bash Completion
 # File: scripts/knownstate-completion.bash
-# Version: 0.7.0
+# Version: 0.8.0
 # Static completion only: no filesystem scans or command execution.
 # Source this file, or let bash-completion load the installed symlink.
 # ============================================================

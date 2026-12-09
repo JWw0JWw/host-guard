@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Desktop Notification Engine
 # File: lib/notify_engine.py
-# Version: 0.7.0
+# Version: 0.8.0
 # Builds concise notify-send payloads, diffs non-passing findings
 # against the previous report of the same type, and degrades
 # quietly on headless or D-Bus-less systems.

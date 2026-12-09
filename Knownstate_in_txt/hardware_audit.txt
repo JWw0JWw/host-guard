@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Hardware Health & Thermal Audit Module
 # File: modules/hardware/hardware_audit.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # Read-only thermal, throttling, and drive-health checks
 # The only privilege use is a non-interactive `sudo -n` SMART retry,
 # which can never prompt for a password.

@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Toolkit Self-Test & Integrity Verification
 # File: modules/selftest/selftest.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # Verifies syntax, catalog integrity, and findings engine logic
 # ============================================================
 
@@ -2303,7 +2303,7 @@ test_public_release_portability() {
 
     ln -s "$KNOWNSTATE_ROOT/knownstate" "$sandbox/bin/knownstate"
     output=$(cd /tmp && HOME="$home" bash "$sandbox/bin/knownstate" --version 2>&1)
-    if [[ "$output" == "Knownstate version 0.7.0" ]]; then
+    if [[ "$output" == "Knownstate version 0.8.0" ]]; then
         record_pass "symlinked CLI resolves the real checkout from any directory"
     else
         record_fail "symlinked CLI did not resolve the real checkout: $output"
@@ -2427,7 +2427,7 @@ PY
         bash "$KNOWNSTATE_ROOT/scripts/install.sh" >/dev/null 2>&1 || status=$?
     completion=0
     version=$(HOME="$home" "$home/.local/bin/knownstate" --version 2>/dev/null || true)
-    [[ "$version" == "Knownstate version 0.7.0" ]] || completion=1
+    [[ "$version" == "Knownstate version 0.8.0" ]] || completion=1
     [[ -L "$home/.local/bin/knownstate" ]] || completion=1
     [[ -L "$home/.local/bin/sysmaint" ]] || completion=1
     [[ "$(readlink -- "$home/.local/bin/sysmaint")" == "$KNOWNSTATE_ROOT/knownstate" ]] || completion=1
@@ -2472,7 +2472,7 @@ PY
     # extracted files, and must never publish the host override file.
     # Name the extract the way GitHub actually names its release tarballs, to
     # prove the tree header does not depend on the checkout directory name.
-    local archive="$sandbox/Knownstate-0.7.0"
+    local archive="$sandbox/Knownstate-0.8.0"
     mkdir -p "$archive"
     # Only .git and live runtime state are stripped: the host override must be
     # filtered by the helper itself, otherwise this assertion proves nothing.
@@ -2626,7 +2626,7 @@ warn = next(f for f in data["findings"] if f["severity"] == "WARN")
 checks = [
     data["schema_version"] == "1.0",
     data["tool"] == "knownstate",
-    data["version"] == "0.7.0",
+    data["version"] == "0.8.0",
     data["command"] == "knownstate health",
     data["overall_status"] == "REVIEW (Warnings Detected)",
     data["counts"] == {

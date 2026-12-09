@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Network Health & Configuration Audit Module
 # File: modules/network/network_audit.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # Read-only analysis of gateway routing, DNS, and link errors
 # ============================================================
 

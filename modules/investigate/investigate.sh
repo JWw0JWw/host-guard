@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Targeted Problem Investigation Engine
 # File: modules/investigate/investigate.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # Deep, read-only multi-stage diagnostics by topic or Finding ID
 # ============================================================
 

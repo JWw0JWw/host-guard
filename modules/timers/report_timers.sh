@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Scheduled Report Timers
 # File: modules/timers/report_timers.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # Manage unprivileged systemd user timers that run audit
 # commands with --quiet, so scheduled reports are saved under
 # reports/ in the same format as manual runs.

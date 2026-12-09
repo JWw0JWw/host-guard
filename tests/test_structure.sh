@@ -3,7 +3,7 @@
 # ============================================================
 # KNOWNSTATE - Structural Test Suite
 # File: tests/test_structure.sh
-# Version: 0.7.0
+# Version: 0.8.0
 # ============================================================
 
 set -o nounset
@@ -91,7 +91,7 @@ check_action() {
     fi
 }
 
-printf '\nKNOWNSTATE STRUCTURAL TESTS v0.7.0\n'
+printf '\nKNOWNSTATE STRUCTURAL TESTS v0.8.0\n'
 printf '%s\n' "============================================================"
 
 # Required files.
@@ -151,10 +151,10 @@ fi
 # Version output must match the current release.
 version_output=$(bash "$ROOT/knownstate" --version 2>/dev/null || true)
 
-if [[ "$version_output" == "Knownstate version 0.7.0" ]]; then
-    pass "knownstate --version reports 0.7.0"
+if [[ "$version_output" == "Knownstate version 0.8.0" ]]; then
+    pass "knownstate --version reports 0.8.0"
 else
-    fail "knownstate --version does not report 0.7.0"
+    fail "knownstate --version does not report 0.8.0"
 fi
 
 # Maintenance action registration.
@@ -596,7 +596,7 @@ fi
 archive_sandbox=$(mktemp -d "/tmp/knownstate_archive.XXXXXX")
 # Name the extract the way GitHub actually names its release tarballs, to prove
 # the tree header does not depend on the checkout directory name.
-archive_repo="$archive_sandbox/Knownstate-0.7.0"
+archive_repo="$archive_sandbox/Knownstate-0.8.0"
 mkdir -p "$archive_repo"
 # Only .git and live runtime state are stripped: the host override must be
 # filtered by the helper itself, otherwise the local.txt assertion proves
@@ -624,7 +624,7 @@ rm -rf -- "$archive_sandbox"
 # for that repository: `git ls-files` there is empty and would prune every
 # mirror while reporting success.
 nested_sandbox=$(mktemp -d "/tmp/knownstate_nested.XXXXXX")
-nested_root="$nested_sandbox/parent/knownstate-0.7.0"
+nested_root="$nested_sandbox/parent/knownstate-0.8.0"
 mkdir -p "$nested_root"
 git -C "$nested_sandbox/parent" init -q . 2>/dev/null
 if tar -C "$ROOT" --exclude=.git \
@@ -779,10 +779,10 @@ check_file "$ROOT/modules/timers/report_timers.sh"
 check_syntax "$ROOT/modules/timers/report_timers.sh"
 check_py_syntax "$ROOT/lib/timer_engine.py"
 
-if grep -q "Version: 0.7.0" "$ROOT/lib/timer_engine.py" \
-    && grep -q "Version: 0.7.0" "$ROOT/modules/timers/report_timers.sh" \
+if grep -q "Version: 0.8.0" "$ROOT/lib/timer_engine.py" \
+    && grep -q "Version: 0.8.0" "$ROOT/modules/timers/report_timers.sh" \
     && grep -q '^set -o pipefail$' "$ROOT/modules/timers/report_timers.sh"; then
-    pass "Timer files carry v0.7.0 headers and pipefail"
+    pass "Timer files carry v0.8.0 headers and pipefail"
 else
     fail "Timer files are missing version headers or pipefail"
 fi
@@ -1127,7 +1127,7 @@ public_link_dir=$(mktemp -d)
 ln -s "$ROOT/knownstate" "$public_link_dir/knownstate"
 public_version=$(cd /tmp && HOME="$public_link_dir/home" \
     bash "$public_link_dir/knownstate" --version 2>/dev/null || true)
-if [[ "$public_version" == "Knownstate version 0.7.0" ]]; then
+if [[ "$public_version" == "Knownstate version 0.8.0" ]]; then
     pass "Symlinked CLI resolves the real KNOWNSTATE_ROOT from any directory"
 else
     fail "Symlinked CLI did not resolve the real checkout"
